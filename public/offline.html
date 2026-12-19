@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b1014" />
+    <title>Elemental: 2D Pixel RPG — Offline</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        background: #0b1014;
+        color: #f4efe2;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .card {
+        width: min(92vw, 380px);
+        background: #181512;
+        border: 2px solid #7f6443;
+        border-radius: 12px;
+        padding: 28px 24px;
+        text-align: center;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+      }
+      .gem {
+        width: 56px;
+        height: 56px;
+        margin: 0 auto 14px;
+        display: block;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 20px;
+        color: #f5c15d;
+        letter-spacing: 0.04em;
+      }
+      p {
+        margin: 0 0 20px;
+        font-size: 14px;
+        line-height: 1.5;
+        color: #d6cbb2;
+      }
+      .actions {
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      a, button {
+        appearance: none;
+        border: 2px solid #fff3c4;
+        background: #d99126;
+        color: #181216;
+        font-weight: 700;
+        font-size: 13px;
+        padding: 10px 18px;
+        border-radius: 8px;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      button.secondary {
+        background: #241f1a;
+        border-color: #7f6443;
+        color: #f4efe2;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <svg class="gem" viewBox="0 0 64 64" shape-rendering="crispEdges" aria-hidden="true">
+        <polygon points="32,8 50,32 32,56 14,32" fill="#09131c"/>
+        <polygon points="32,12 46,32 32,52 18,32" fill="#38bdf8"/>
+        <polygon points="32,12 32,32 18,32" fill="#7dd3fc"/>
+        <polygon points="32,32 46,32 32,52" fill="#0369a1"/>
+        <polygon points="32,20 38,32 32,44 26,32" fill="#e0f2fe"/>
+      </svg>
+      <h1>Offline Mode</h1>
+      <p>
+        You are currently offline. Once Elemental has finished caching on your device,
+        you can launch and play anytime with no internet connection.
+      </p>
+      <div class="actions">
+        <a href="/">Play Cached Game</a>
+        <button type="button" class="secondary" onclick="window.location.reload()">Retry</button>
+      </div>
+    </div>
+  </body>
+</html>

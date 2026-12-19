@@ -34,7 +34,7 @@ import {
   xpForLevel,
 } from './rules';
 import { drawEnemySprite, drawHeroSprite, drawNpcSprite, drawPropSprite } from './sprites';
-import { clearSave, loadSave, writeSave } from './storage';
+import { clearSave, loadSave, loadSaveAsync, writeSave } from './storage';
 import type {
   AllyNpc,
   EnemyKind,
@@ -175,14 +175,28 @@ export class ElementalEngine {
   };
 
   private handleVisibility = () => {
-    if (document.hidden) this.handleBlur();
+    if (document.hidden) {
+      this.handleBlur();
+      if (this.saveDirty) {
+        writeSave(this.save);
+        this.saveDirty = false;
+      }
+    }
+  };
+
+  private handlePageHide = () => {
+    this.handleBlur();
+    if (this.saveDirty) {
+      writeSave(this.save);
+      this.saveDirty = false;
+    }
   };
 
   constructor(canvas: HTMLCanvasElement, onHudUpdate: (snapshot: HudSnapshot) => void) {
     this.canvas = canvas;
     this.canvas.width = CANVAS_W;
     this.canvas.height = CANVAS_H;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) throw new Error('Could not initialize 2D context');
     this.ctx = ctx;
     this.ctx.imageSmoothingEnabled = false;
@@ -234,10 +248,29 @@ export class ElementalEngine {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('blur', this.handleBlur);
+    window.addEventListener('pagehide', this.handlePageHide);
     document.addEventListener('visibilitychange', this.handleVisibility);
 
     this.emitHud();
     this.startLoop();
+
+    // Hydrate from IndexedDB asynchronously (handles browsers that cleared localStorage)
+    void loadSaveAsync().then((idbSave) => {
+      if (!idbSave || this.rafId === null) return;
+      const currentProgress = this.save.level * 10000 + this.save.rebirths * 1000000 + this.save.kills * 10 + this.save.gold;
+      const loadedProgress = idbSave.level * 10000 + idbSave.rebirths * 1000000 + idbSave.kills * 10 + idbSave.gold;
+      if (loadedProgress > currentProgress) {
+        this.save = idbSave;
+        audio.setMuted(this.save.muted);
+        audio.setMusicMuted(this.save.musicMuted);
+        const stats = this.getStats();
+        this.player.maxHp = stats.maxHp;
+        this.player.maxMp = stats.maxMp;
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp);
+        this.player.mp = Math.min(this.player.maxMp, this.player.mp);
+        this.emitHud();
+      }
+    });
   }
 
   public setMinimapCanvas(el: HTMLCanvasElement | null): void {
@@ -258,6 +291,7 @@ export class ElementalEngine {
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('blur', this.handleBlur);
+    window.removeEventListener('pagehide', this.handlePageHide);
     document.removeEventListener('visibilitychange', this.handleVisibility);
     if (this.saveDirty) writeSave(this.save);
   }
@@ -979,6 +1013,15 @@ export class ElementalEngine {
     }
 
     this.updateParticles(dt);
+
+    // Flush dirty saves across every phase (including class choice on title & audio toggles while paused)
+    this.saveTimer += dt;
+    if (this.saveDirty && this.saveTimer >= 1.2) {
+      this.saveTimer = 0;
+      this.saveDirty = false;
+      writeSave(this.save);
+    }
+
     if (this.phase === 'paused') return;
 
     if (this.phase === 'title') {
@@ -1045,13 +1088,6 @@ export class ElementalEngine {
     } else {
       this.camX = clamp(this.camX, CANVAS_W / 2, WORLD_W - CANVAS_W / 2);
       this.camY = clamp(this.camY, CANVAS_H / 2, WORLD_H - CANVAS_H / 2);
-    }
-
-    this.saveTimer += dt;
-    if (this.saveDirty && this.saveTimer >= 1.5) {
-      this.saveTimer = 0;
-      this.saveDirty = false;
-      writeSave(this.save);
     }
 
     this.hudEmitTimer += dt;

@@ -3,6 +3,7 @@ import { Backpack, Flame, Music, Pause, Play, RotateCcw, Volume2, VolumeX } from
 import { ActionArc } from './components/ActionArc';
 import { ClassIcon, CoinIcon, ElementalTitleLockup, OreIcon } from './components/Icons';
 import { MenuDrawer } from './components/MenuDrawer';
+import { OfflineStatusBadge, PWAInstallButton } from './components/PWAControls';
 import { VirtualJoystick } from './components/VirtualJoystick';
 import { ElementalEngine } from './game/engine';
 import { CLASS_DEFS } from './game/rules';
@@ -62,6 +63,14 @@ export default function App() {
               background: 'linear-gradient(180deg, rgba(12, 18, 16, 0.62) 0%, rgba(12, 18, 16, 0.14) 48%, rgba(12, 18, 16, 0.52) 100%)',
             }}
           >
+            {/* Subtle top corner PWA status & install control */}
+            <div className="pointer-events-auto absolute top-2.5 left-2.5 sm:top-3 sm:left-3">
+              <OfflineStatusBadge showReady={true} />
+            </div>
+            <div className="pointer-events-auto absolute top-2.5 right-2.5 sm:top-3 sm:right-3">
+              <PWAInstallButton />
+            </div>
+
             <div className="flex-1 flex flex-col items-center justify-start pt-2 sm:pt-4 gap-2 sm:gap-3">
               <div className="flex flex-col items-center gap-2 sm:gap-3 pointer-events-auto">
                 <ElementalTitleLockup className="w-[235px] sm:w-[345px] h-auto drop-shadow-[0_4px_12px_rgba(0,0,0,0.85)]" />
@@ -220,6 +229,7 @@ export default function App() {
                   {hud.bannerText}
                 </div>
               )}
+              <OfflineStatusBadge showReady={false} />
             </div>
 
             {/* TOP-RIGHT: Live World Minimap + Utility Icon Buttons */}
@@ -420,6 +430,10 @@ export default function App() {
                 >
                   Title Screen
                 </button>
+                <PWAInstallButton compact={true} />
+                <div className="pt-0.5 flex justify-center">
+                  <OfflineStatusBadge showReady={true} />
+                </div>
               </div>
             </div>
           </div>

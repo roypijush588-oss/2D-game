@@ -180,7 +180,8 @@ export function ActionArc({
             onPointerUp={(e) => handleSkillUp(e, slot)}
             onPointerCancel={handleSkillCancel}
             onLostPointerCapture={handleSkillCancel}
-            className={`pointer-events-auto pixel-btn absolute rounded-full flex items-center justify-center overflow-hidden touch-none ${
+            onContextMenu={(e) => e.preventDefault()}
+            className={`pointer-events-auto pixel-btn absolute rounded-full flex items-center justify-center overflow-hidden touch-none select-none ${
               activeDrag ? 'scale-110' : ''
             }`}
             style={{
@@ -226,8 +227,9 @@ export function ActionArc({
         }}
         onPointerCancel={onAttackUp}
         onLostPointerCapture={onAttackUp}
+        onContextMenu={(e) => e.preventDefault()}
         onClick={(e) => e.currentTarget.blur()}
-        className="pointer-events-auto pixel-btn absolute right-[6px] bottom-[6px] rounded-full flex items-center justify-center"
+        className="pointer-events-auto pixel-btn absolute right-[6px] bottom-[6px] rounded-full flex items-center justify-center touch-none select-none"
         style={{
           width: 'clamp(64px, 9.2vw, 76px)',
           height: 'clamp(64px, 9.2vw, 76px)',

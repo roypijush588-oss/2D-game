@@ -24,6 +24,17 @@ export function VirtualJoystick({ onMove }: VirtualJoystickProps) {
     knobY: 0,
   });
 
+  const rafRef = useRef<number | null>(null);
+  const pendingKnobRef = useRef<{ kx: number; ky: number } | null>(null);
+
+  const flushKnob = () => {
+    rafRef.current = null;
+    const pending = pendingKnobRef.current;
+    if (!pending) return;
+    pendingKnobRef.current = null;
+    setState((prev) => ({ ...prev, knobX: pending.kx, knobY: pending.ky }));
+  };
+
   const updateVector = (clientX: number, clientY: number) => {
     const dx = clientX - originRef.current.x;
     const dy = clientY - originRef.current.y;
@@ -32,8 +43,11 @@ export function VirtualJoystick({ onMove }: VirtualJoystickProps) {
     const ang = Math.atan2(dy, dx);
     const kx = Math.cos(ang) * clamped;
     const ky = Math.sin(ang) * clamped;
-    setState((prev) => ({ ...prev, knobX: kx, knobY: ky }));
     onMove(kx / MAX_RADIUS, ky / MAX_RADIUS);
+    pendingKnobRef.current = { kx, ky };
+    if (rafRef.current === null) {
+      rafRef.current = requestAnimationFrame(flushKnob);
+    }
   };
 
   const handleDown = (e: PointerEvent<HTMLDivElement>) => {
@@ -65,6 +79,11 @@ export function VirtualJoystick({ onMove }: VirtualJoystickProps) {
     if (pointerIdRef.current !== e.pointerId) return;
     e.stopPropagation();
     pointerIdRef.current = null;
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    pendingKnobRef.current = null;
     setState({ active: false, originX: 0, originY: 0, knobX: 0, knobY: 0 });
     onMove(0, 0);
   };
@@ -80,6 +99,7 @@ export function VirtualJoystick({ onMove }: VirtualJoystickProps) {
       onPointerUp={handleUp}
       onPointerCancel={handleUp}
       onLostPointerCapture={handleUp}
+      onContextMenu={(e) => e.preventDefault()}
       aria-label="Floating movement joystick"
       className="pointer-events-auto relative touch-none select-none"
       style={{
@@ -138,7 +158,8 @@ export function VirtualJoystick({ onMove }: VirtualJoystickProps) {
             style={{
               width: 44,
               height: 44,
-              transform: `translate(${state.knobX}px, ${state.knobY}px)`,
+              transform: `translate3d(${state.knobX}px, ${state.knobY}px, 0)`,
+              willChange: 'transform',
               background: 'radial-gradient(circle at 35% 30%, #fde68a, #d99126 70%, #7f4c12)',
               border: '2px solid rgba(24, 18, 14, 0.82)',
               boxShadow: '0 3px 8px rgba(0,0,0,0.55)',
