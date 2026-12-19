@@ -1,5 +1,5 @@
-import { getWeaponTierColor, OUTFIT_DEFS } from './rules';
-import type { EnemyKind, HeroClass, OutfitId, VillageNpc } from './types';
+import { getWeaponTierColor, OUTFIT_DEFS, RARITY_COLORS } from './rules';
+import type { EnemyKind, GearRarity, HeroClass, OutfitId, VillageNpc } from './types';
 import type { PropKind } from './world';
 
 const OUTLINE = '#1b161b';
@@ -26,8 +26,10 @@ export function drawHeroSprite(
     heroClass: HeroClass;
     outfit: OutfitId;
     weaponTier: number;
+    weaponRarity?: GearRarity | null;
     facingX: number;
     walkDist: number;
+    isMoving?: boolean;
     scaleX?: number;
     scaleY?: number;
     attackAnim?: number;
@@ -40,8 +42,10 @@ export function drawHeroSprite(
     heroClass,
     outfit,
     weaponTier,
+    weaponRarity = null,
     facingX,
     walkDist,
+    isMoving = false,
     scaleX = 1,
     scaleY = 1,
     attackAnim = 0,
@@ -51,12 +55,22 @@ export function drawHeroSprite(
   } = opts;
 
   const palette = OUTFIT_DEFS[outfit] ?? OUTFIT_DEFS.classic;
-  const bladeColor = getWeaponTierColor(weaponTier);
+  const bladeColor = weaponRarity ? RARITY_COLORS[weaponRarity] : getWeaponTierColor(weaponTier);
   const flip = facingX < 0 ? -1 : 1;
-  const step = Math.sin(walkDist * 0.24);
-  const bob = Math.abs(step) * 1.4;
 
-  drawShadow(ctx, x, y + 1, 7.5, 3.2);
+  // 4-frame discrete RPG stride cycle driven by distance traveled
+  const stridePhase = Math.floor((walkDist * 0.16) % 4);
+  const isStepA = isMoving ? stridePhase === 0 : false;
+  const isStepB = isMoving ? stridePhase === 2 : false;
+  const bob = isMoving
+    ? stridePhase === 0 || stridePhase === 2
+      ? 1.5
+      : 0
+    : Math.sin(time * 2.6) > 0.35
+      ? 0.5
+      : 0;
+
+  drawShadow(ctx, x, y + 1, 8, 3.4);
 
   // Rebirth golden subtle ground aura
   if (rebirths > 0) {
@@ -64,7 +78,7 @@ export function drawHeroSprite(
     ctx.strokeStyle = 'rgba(245, 193, 93, 0.55)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.ellipse(Math.round(x), Math.round(y), 9.5 + Math.sin(time * 5) * 1, 4, 0, 0, Math.PI * 2);
+    ctx.ellipse(Math.round(x), Math.round(y), 10 + Math.sin(time * 5) * 1, 4.2, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
@@ -77,93 +91,134 @@ export function drawHeroSprite(
   const secondary = hitFlash ? '#ffffff' : palette.secondary;
   const trim = hitFlash ? '#ffffff' : palette.trim;
   const skin = hitFlash ? '#ffffff' : '#f3c69f';
+  const skinShade = hitFlash ? '#ffffff' : '#d89d73';
   const outline = hitFlash ? '#fff6d6' : OUTLINE;
 
-  // Cape / scarf behind body
+  // Layered flowing cape / scarf with 4-frame wave
   if (heroClass === 'warrior' || heroClass === 'rogue') {
-    const capeWave = Math.round(Math.sin(time * 8 + walkDist * 0.2) * 1.5);
-    px(ctx, -7, -14 - bob, 4, 10, outline);
-    px(ctx, -6, -13 - bob, 3, 8 + (capeWave > 0 ? 1 : 0), secondary);
+    const capeSway = isMoving ? (stridePhase % 2 === 0 ? -2 : -1) : Math.round(Math.sin(time * 5) * 0.6) - 1;
+    px(ctx, -7 + capeSway, -14 - bob, 5, 11, outline);
+    px(ctx, -6 + capeSway, -13 - bob, 3, 9, secondary);
+    px(ctx, -6 + capeSway, -6 - bob, 3, 2, trim);
   }
 
-  // Feet / walk legs
-  const legA = step > 0.25 ? -1.5 : 0;
-  const legB = step < -0.25 ? -1.5 : 0;
-  px(ctx, -4, -4 + legA, 3, 4, outline);
-  px(ctx, 1, -4 + legB, 3, 4, outline);
-  px(ctx, -3, -3 + legA, 2, 2, secondary);
-  px(ctx, 1, -3 + legB, 2, 2, secondary);
+  // Animated 4-frame legs / boots
+  const leftLegX = isStepA ? -5 : isStepB ? -2 : -4;
+  const rightLegX = isStepA ? 2 : isStepB ? -1 : 1;
+  const leftLegY = isStepA ? -5 : -4;
+  const rightLegY = isStepB ? -5 : -4;
+  px(ctx, leftLegX, leftLegY, 3, 4, outline);
+  px(ctx, rightLegX, rightLegY, 3, 4, outline);
+  px(ctx, leftLegX + 1, leftLegY + 1, 2, 2, secondary);
+  px(ctx, rightLegX + 1, rightLegY + 1, 2, 2, secondary);
 
-  // Body torso
-  px(ctx, -5, -13 - bob, 10, 10, outline);
-  px(ctx, -4, -12 - bob, 8, 8, primary);
-  px(ctx, -3, -10 - bob, 6, 2, trim);
+  // Back arm swing
+  const backArmY = -12 - bob + (isStepA ? 1 : isStepB ? -1 : 0);
+  px(ctx, -7, backArmY, 3, 5, outline);
+  px(ctx, -6, backArmY + 1, 2, 3, primary);
 
-  // Head
-  px(ctx, -5, -21 - bob, 10, 9, outline);
-  px(ctx, -4, -20 - bob, 8, 7, skin);
+  // Torso with armor shading & belt buckle
+  px(ctx, -5, -14 - bob, 10, 11, outline);
+  px(ctx, -4, -13 - bob, 8, 9, primary);
+  px(ctx, -4, -13 - bob, 3, 5, hitFlash ? '#ffffff' : 'rgba(255,255,255,0.2)');
+  px(ctx, -4, -7 - bob, 8, 2, secondary); // Belt
+  px(ctx, -1, -7 - bob, 2, 2, '#f5c15d'); // Buckle
+  px(ctx, -3, -11 - bob, 6, 2, trim); // Chest sash/trim
 
-  // Eyes (cute classic Elemental pixel look)
-  px(ctx, 0, -17 - bob, 1, 2, outline);
-  px(ctx, 3, -17 - bob, 1, 2, outline);
+  // Shoulder pauldrons for Warrior
+  if (heroClass === 'warrior') {
+    px(ctx, -6, -14 - bob, 3, 4, outline);
+    px(ctx, 3, -14 - bob, 3, 4, outline);
+    px(ctx, -5, -13 - bob, 2, 2, hitFlash ? '#ffffff' : '#cbd5e1');
+    px(ctx, 3, -13 - bob, 2, 2, hitFlash ? '#ffffff' : '#cbd5e1');
+  }
+
+  // Head with subtle chin shading
+  px(ctx, -5, -22 - bob, 10, 9, outline);
+  px(ctx, -4, -21 - bob, 8, 7, skin);
+  px(ctx, -4, -15 - bob, 8, 1, skinShade);
+
+  // Expressive eyes + tiny rosy cheek
+  px(ctx, 0, -18 - bob, 1, 2, outline);
+  px(ctx, 3, -18 - bob, 1, 2, outline);
+  if (!hitFlash) {
+    px(ctx, 0, -16 - bob, 1, 1, '#e89d8a');
+  }
 
   // Class headgear
   if (heroClass === 'warrior') {
-    px(ctx, -6, -22 - bob, 12, 4, outline);
-    px(ctx, -5, -21 - bob, 10, 3, hitFlash ? '#ffffff' : '#94a3b8');
-    px(ctx, -2, -23 - bob, 4, 2, bladeColor);
+    px(ctx, -6, -24 - bob, 12, 5, outline);
+    px(ctx, -5, -23 - bob, 10, 3, hitFlash ? '#ffffff' : '#94a3b8');
+    px(ctx, -4, -23 - bob, 4, 1, '#e2e8f0');
+    px(ctx, -2, -26 - bob, 5, 3, bladeColor); // Crest plume
+    px(ctx, -1, -25 - bob, 3, 1, '#fff8e6');
   } else if (heroClass === 'mage') {
-    px(ctx, -7, -21 - bob, 14, 2, outline);
-    px(ctx, -6, -21 - bob, 12, 1, primary);
-    px(ctx, -4, -26 - bob, 8, 5, outline);
-    px(ctx, -3, -25 - bob, 6, 4, primary);
-    px(ctx, -2, -28 - bob, 4, 3, primary);
-    px(ctx, -3, -22 - bob, 6, 1, trim);
+    px(ctx, -8, -22 - bob, 16, 3, outline);
+    px(ctx, -7, -21 - bob, 14, 1, primary);
+    px(ctx, -5, -27 - bob, 10, 6, outline);
+    px(ctx, -4, -26 - bob, 8, 5, primary);
+    px(ctx, -3, -30 - bob, 5, 4, primary);
+    px(ctx, -4, -23 - bob, 8, 1, trim);
+    px(ctx, -1, -25 - bob, 2, 2, bladeColor);
   } else {
-    // Rogue hood
-    px(ctx, -6, -22 - bob, 11, 5, outline);
-    px(ctx, -5, -21 - bob, 9, 4, primary);
-    px(ctx, -4, -18 - bob, 8, 1, trim);
+    px(ctx, -6, -23 - bob, 12, 5, outline);
+    px(ctx, -5, -22 - bob, 10, 4, primary);
+    px(ctx, -4, -19 - bob, 8, 1, trim);
+    px(ctx, -7, -21 - bob, 2, 3, secondary);
   }
 
   // Rebirth crown badge
   if (rebirths > 0 && !hitFlash) {
-    px(ctx, -3, -29 - bob - (heroClass === 'mage' ? 3 : 0), 6, 2, '#f5c15d');
-    px(ctx, -2, -30 - bob - (heroClass === 'mage' ? 3 : 0), 1, 1, '#fef3c7');
-    px(ctx, 1, -30 - bob - (heroClass === 'mage' ? 3 : 0), 1, 1, '#fef3c7');
+    const cy = -30 - bob - (heroClass === 'mage' ? 3 : 0);
+    px(ctx, -3, cy, 6, 2, '#f5c15d');
+    px(ctx, -3, cy - 1, 1, 1, '#fef3c7');
+    px(ctx, 0, cy - 1, 1, 1, '#fef3c7');
+    px(ctx, 2, cy - 1, 1, 1, '#fef3c7');
+  }
+
+  // Weapon rarity glow halo
+  if (weaponRarity && weaponRarity !== 'common' && !hitFlash) {
+    ctx.save();
+    ctx.globalAlpha = 0.28 + Math.sin(time * 6) * 0.12;
+    ctx.fillStyle = bladeColor;
+    ctx.beginPath();
+    ctx.arc(6, -15 - bob, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   // Weapon + attack swing
   ctx.save();
-  ctx.translate(4, -9 - bob);
-  const swingRot = attackAnim > 0 ? Math.sin(attackAnim * Math.PI) * 1.65 - 0.6 : -0.15;
+  ctx.translate(4, -10 - bob + (isStepB ? 1 : 0));
+  const swingRot = attackAnim > 0 ? Math.sin(attackAnim * Math.PI) * 1.75 - 0.65 : isMoving ? Math.sin(stridePhase * 1.5) * 0.14 - 0.12 : -0.15;
   ctx.rotate(swingRot);
 
   if (heroClass === 'warrior') {
     px(ctx, -1, -2, 3, 4, outline);
+    px(ctx, -2, -3, 5, 2, '#f5c15d'); // Guard
     px(ctx, 0, -1, 1, 2, '#8b5e34');
-    px(ctx, -2, -13, 4, 11, outline);
-    px(ctx, -1, -12, 2, 9, bladeColor);
-    if (weaponTier >= 3 && !hitFlash) px(ctx, 0, -11, 1, 6, '#ffffff');
-    // Small shield on off-hand
+    px(ctx, -2, -15, 4, 13, outline);
+    px(ctx, -1, -14, 2, 11, bladeColor);
+    if ((weaponTier >= 3 || weaponRarity) && !hitFlash) px(ctx, 0, -13, 1, 8, '#ffffff');
     ctx.restore();
-    px(ctx, -8, -11 - bob, 4, 7, outline);
-    px(ctx, -7, -10 - bob, 2, 5, hitFlash ? '#ffffff' : trim);
+    // Shield on off-hand
+    px(ctx, -9, -12 - bob, 5, 8, outline);
+    px(ctx, -8, -11 - bob, 3, 6, hitFlash ? '#ffffff' : trim);
+    px(ctx, -7, -9 - bob, 1, 2, bladeColor);
   } else if (heroClass === 'mage') {
-    px(ctx, -1, -12, 3, 15, outline);
-    px(ctx, 0, -11, 1, 13, '#7c512c');
-    // Glowing staff crystal
-    px(ctx, -2, -15, 5, 5, outline);
-    px(ctx, -1, -14, 3, 3, hitFlash ? '#ffffff' : weaponTier >= 5 ? '#c084fc' : '#38bdf8');
-    px(ctx, 0, -14, 1, 1, '#ffffff');
+    px(ctx, -1, -13, 3, 16, outline);
+    px(ctx, 0, -12, 1, 14, '#7c512c');
+    px(ctx, -2, -17, 5, 6, outline);
+    px(ctx, -1, -16, 3, 4, hitFlash ? '#ffffff' : bladeColor);
+    px(ctx, 0, -15, 1, 2, '#ffffff');
     ctx.restore();
   } else {
-    // Rogue twin daggers
-    px(ctx, -1, -8, 3, 9, outline);
-    px(ctx, 0, -7, 1, 7, bladeColor);
+    px(ctx, -1, -9, 3, 10, outline);
+    px(ctx, 0, -8, 1, 8, bladeColor);
+    px(ctx, -1, -1, 3, 1, '#f5c15d');
     ctx.restore();
-    px(ctx, -7, -9 - bob, 2, 6, outline);
-    px(ctx, -6, -8 - bob, 1, 4, bladeColor);
+    px(ctx, -8, -9 - bob, 3, 7, outline);
+    px(ctx, -7, -8 - bob, 1, 5, bladeColor);
   }
 
   ctx.restore();
@@ -177,7 +232,7 @@ export function drawNpcSprite(
 ) {
   const { x, y, role } = npc;
   const bob = Math.sin(time * 2.8 + x) * 0.8;
-  drawShadow(ctx, x, y + 1, 7.5, 3);
+  drawShadow(ctx, x, y + 1, 7.8, 3.2);
 
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
@@ -197,22 +252,21 @@ export function drawNpcSprite(
   if (role === 'priest') {
     px(ctx, -6, -23 - bob, 12, 4, OUTLINE);
     px(ctx, -5, -22 - bob, 10, 3, '#f5d76e');
-    // Floating spirit orb
     const oy = -15 + Math.sin(time * 5) * 2;
     px(ctx, 6, oy - 1, 4, 4, '#5eead4');
     px(ctx, 7, oy, 2, 2, '#ffffff');
   } else if (role === 'blacksmith') {
     px(ctx, -5, -22 - bob, 10, 3, '#3b2d26');
     px(ctx, -4, -10 - bob, 8, 7, '#3b2d26');
-    // Hammer
-    px(ctx, 5, -15 - bob, 2, 9, '#7c512c');
-    px(ctx, 4, -17 - bob, 5, 3, '#cbd5e1');
+    const hammerSwing = Math.round(Math.sin(time * 4) * 1.5);
+    px(ctx, 5, -15 - bob + hammerSwing, 2, 9, '#7c512c');
+    px(ctx, 4, -17 - bob + hammerSwing, 5, 3, '#cbd5e1');
   } else {
     px(ctx, -6, -22 - bob, 12, 3, '#a4572c');
     px(ctx, -4, -24 - bob, 8, 3, '#d98f4a');
+    px(ctx, -8, -11 - bob, 3, 6, '#5c3b20');
   }
 
-  // Bouncing Quest Icon above Spirit Priest
   if (showQuestMark && role === 'priest') {
     const qy = -32 + Math.sin(time * 6) * 2;
     px(ctx, -2, qy, 4, 7, OUTLINE);
@@ -254,8 +308,8 @@ export function drawEnemySprite(
     phase = 1,
   } = opts;
 
-  const isBoss = kind === 'titan';
-  drawShadow(ctx, x, y + 1, isBoss ? 18 : 8, isBoss ? 7 : 3.4);
+  const isBoss = kind === 'titan' || kind === 'moss_warden' || kind === 'ember_monarch';
+  drawShadow(ctx, x, y + 1, isBoss ? 19 : 8, isBoss ? 7.5 : 3.4);
 
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
@@ -273,45 +327,48 @@ export function drawEnemySprite(
     return base;
   };
 
+  const stride = Math.floor((walkDist * 0.16) % 4);
+  const legAlt = stride === 0 ? -1.5 : stride === 2 ? 1.5 : 0;
   const bob = Math.abs(Math.sin(walkDist * 0.25 + time * 2.5)) * 1.8;
 
   if (kind === 'slime') {
-    px(ctx, -7, -10 - bob, 14, 10, OUTLINE);
-    px(ctx, -6, -9 - bob, 12, 8, tint('#49b85f'));
-    px(ctx, -4, -8 - bob, 4, 2, tint('#9cf099'));
-    px(ctx, -5, -3 - bob, 10, 2, tint('#318546'));
-    px(ctx, -3, -6 - bob, 2, 2, OUTLINE);
-    px(ctx, 2, -6 - bob, 2, 2, OUTLINE);
+    const squash = Math.sin(time * 6 + walkDist * 0.2) * 0.8;
+    px(ctx, -7 - squash * 0.5, -10 - bob + squash * 0.5, 14 + squash, 10 - squash * 0.5, OUTLINE);
+    px(ctx, -6 - squash * 0.5, -9 - bob + squash * 0.5, 12 + squash, 8 - squash * 0.5, tint('#49b85f'));
+    px(ctx, -4, -8 - bob + squash * 0.5, 4, 2, tint('#a7f3a0'));
+    px(ctx, -5, -3 - bob, 10, 2, tint('#2c7d41'));
+    px(ctx, -3, -6 - bob + squash * 0.4, 2, 2, OUTLINE);
+    px(ctx, 2, -6 - bob + squash * 0.4, 2, 2, OUTLINE);
   } else if (kind === 'spore') {
-    // Floating mushroom spore caster
     const fy = -5 + Math.sin(time * 4 + x) * 2.5;
     px(ctx, -3, fy - 4, 6, 7, OUTLINE);
     px(ctx, -2, fy - 3, 4, 5, tint('#e7d8c1'));
-    px(ctx, -7, fy - 11, 14, 8, OUTLINE);
-    px(ctx, -6, fy - 10, 12, 6, tint('#9b4dca'));
-    px(ctx, -4, fy - 9, 2, 2, tint('#f0abfc'));
-    px(ctx, 2, fy - 8, 2, 2, tint('#f0abfc'));
+    px(ctx, -8, fy - 11, 16, 8, OUTLINE);
+    px(ctx, -7, fy - 10, 14, 6, tint('#9b4dca'));
+    px(ctx, -5, fy - 9, 2, 2, tint('#f5d0fe'));
+    px(ctx, 2, fy - 8, 2, 2, tint('#f5d0fe'));
     px(ctx, -2, fy - 2, 1, 2, OUTLINE);
     px(ctx, 2, fy - 2, 1, 2, OUTLINE);
   } else if (kind === 'golem') {
-    px(ctx, -9, -18 - bob * 0.5, 18, 17, OUTLINE);
-    px(ctx, -8, -17 - bob * 0.5, 16, 15, tint('#6e553b'));
-    px(ctx, -7, -18 - bob * 0.5, 14, 4, tint('#538a45'));
-    px(ctx, -11, -13 - bob * 0.5, 4, 9, OUTLINE);
-    px(ctx, -10, -12 - bob * 0.5, 2, 7, tint('#876b4c'));
-    px(ctx, 7, -13 - bob * 0.5, 4, 9, OUTLINE);
-    px(ctx, 8, -12 - bob * 0.5, 2, 7, tint('#876b4c'));
-    // Glowing amber eyes
-    px(ctx, -4, -12 - bob * 0.5, 2, 2, windup ? '#ef4444' : '#f5c15d');
-    px(ctx, 2, -12 - bob * 0.5, 2, 2, windup ? '#ef4444' : '#f5c15d');
+    px(ctx, -7, -6 + legAlt * 0.6, 5, 6, OUTLINE);
+    px(ctx, 2, -6 - legAlt * 0.6, 5, 6, OUTLINE);
+    px(ctx, -9, -19 - bob * 0.4, 18, 15, OUTLINE);
+    px(ctx, -8, -18 - bob * 0.4, 16, 13, tint('#6e553b'));
+    px(ctx, -7, -19 - bob * 0.4, 14, 4, tint('#538a45'));
+    px(ctx, -12, -14 - bob * 0.4 - legAlt, 4, 9, OUTLINE);
+    px(ctx, -11, -13 - bob * 0.4 - legAlt, 2, 7, tint('#876b4c'));
+    px(ctx, 8, -14 - bob * 0.4 + legAlt, 4, 9, OUTLINE);
+    px(ctx, 9, -13 - bob * 0.4 + legAlt, 2, 7, tint('#876b4c'));
+    px(ctx, -4, -12 - bob * 0.4, 2, 2, windup ? '#ef4444' : '#f5c15d');
+    px(ctx, 2, -12 - bob * 0.4, 2, 2, windup ? '#ef4444' : '#f5c15d');
   } else if (kind === 'scorpion') {
+    px(ctx, -7, -3 + legAlt, 2, 3, OUTLINE);
+    px(ctx, 4, -3 - legAlt, 2, 3, OUTLINE);
     px(ctx, -8, -9 - bob * 0.6, 16, 8, OUTLINE);
     px(ctx, -7, -8 - bob * 0.6, 14, 6, tint('#c2492a'));
-    // Tail arched overhead
     px(ctx, -9, -14 - bob * 0.6, 4, 7, OUTLINE);
     px(ctx, -8, -13 - bob * 0.6, 2, 5, tint('#ea580c'));
     px(ctx, -6, -16 - bob * 0.6, 4, 3, tint('#fde047'));
-    // Pincers
     px(ctx, 6, -10 - bob * 0.6, 4, 4, OUTLINE);
     px(ctx, 7, -9 - bob * 0.6, 2, 2, tint('#f97316'));
     px(ctx, 2, -7 - bob * 0.6, 2, 2, OUTLINE);
@@ -323,30 +380,69 @@ export function drawEnemySprite(
     px(ctx, -4, fy - 18, 8, 4, tint('#fb923c'));
     px(ctx, -3, fy - 13, 2, 3, '#fef08a');
     px(ctx, 1, fy - 13, 2, 3, '#fef08a');
-    // Tattered wisp bottom
-    px(ctx, -6, fy - 2, 3, 3, tint('#f97316'));
-    px(ctx, 2, fy - 2, 3, 3, tint('#f97316'));
+    px(ctx, -6, fy - 2, 3, 3 + (stride % 2), tint('#f97316'));
+    px(ctx, 2, fy - 2, 3, 3 + ((stride + 1) % 2), tint('#f97316'));
+  } else if (kind === 'moss_warden') {
+    const breathe = Math.sin(time * 3.2) * 1.4;
+    const eyeCol = phase >= 2 ? '#facc15' : '#86efac';
+    // Ancient treant boss
+    px(ctx, -11, -10 + legAlt * 0.5, 7, 10, OUTLINE);
+    px(ctx, 4, -10 - legAlt * 0.5, 7, 10, OUTLINE);
+    px(ctx, -10, -9 + legAlt * 0.5, 5, 8, tint('#593f2b'));
+    px(ctx, 5, -9 - legAlt * 0.5, 5, 8, tint('#593f2b'));
+    px(ctx, -15, -34 - breathe, 30, 26, OUTLINE);
+    px(ctx, -14, -33 - breathe, 28, 24, tint('#6e4e34'));
+    px(ctx, -17, -40 - breathe, 34, 11, OUTLINE);
+    px(ctx, -16, -39 - breathe, 32, 9, tint('#397d42'));
+    px(ctx, -12, -37 - breathe, 24, 5, tint('#65b359'));
+    // Glowing forest heart core
+    px(ctx, -5, -24 - breathe, 10, 8, eyeCol);
+    px(ctx, -2, -22 - breathe, 4, 4, '#ffffff');
+    // Massive vine arms
+    px(ctx, -21, -28 - breathe - legAlt, 7, 17, OUTLINE);
+    px(ctx, 14, -28 - breathe + legAlt, 7, 17, OUTLINE);
+    px(ctx, -20, -27 - breathe - legAlt, 5, 15, tint('#5e432c'));
+    px(ctx, 15, -27 - breathe + legAlt, 5, 15, tint('#5e432c'));
+    px(ctx, -6, -31 - breathe, 3, 2, eyeCol);
+    px(ctx, 3, -31 - breathe, 3, 2, eyeCol);
+  } else if (kind === 'ember_monarch') {
+    const breathe = Math.sin(time * 4) * 1.6;
+    const flame = phase >= 2 ? '#fef08a' : '#fb923c';
+    // Floating desert solar monarch boss
+    px(ctx, -15, -35 - breathe, 30, 26, OUTLINE);
+    px(ctx, -14, -34 - breathe, 28, 24, tint('#7c2d12'));
+    px(ctx, -10, -29 - breathe, 20, 15, tint('#c2410c'));
+    // Sunfire wings
+    px(ctx, -24, -32 - breathe, 9, 14, OUTLINE);
+    px(ctx, 15, -32 - breathe, 9, 14, OUTLINE);
+    px(ctx, -23, -31 - breathe, 7, 12, flame);
+    px(ctx, 16, -31 - breathe, 7, 12, flame);
+    // Crown & blazing core
+    px(ctx, -9, -42 - breathe, 18, 9, OUTLINE);
+    px(ctx, -8, -41 - breathe, 16, 7, '#f5c15d');
+    px(ctx, -5, -24 - breathe, 10, 9, '#fef08a');
+    px(ctx, -6, -37 - breathe, 3, 2, '#1b161b');
+    px(ctx, 3, -37 - breathe, 3, 2, '#1b161b');
+    // Fiery lower skirt wisps
+    px(ctx, -11, -10, 6, 6, '#f97316');
+    px(ctx, -3, -9, 6, 7, '#fef08a');
+    px(ctx, 5, -10, 6, 6, '#f97316');
   } else if (kind === 'titan') {
     const breathe = Math.sin(time * 3) * 1.4;
     const coreColor = phase >= 2 ? '#f97316' : '#38bdf8';
-    // Giant legs
-    px(ctx, -12, -10, 8, 10, OUTLINE);
-    px(ctx, 4, -10, 8, 10, OUTLINE);
-    px(ctx, -11, -9, 6, 8, tint('#3c3647'));
-    px(ctx, 5, -9, 6, 8, tint('#3c3647'));
-    // Massive torso
+    px(ctx, -12, -10 + legAlt * 0.5, 8, 10, OUTLINE);
+    px(ctx, 4, -10 - legAlt * 0.5, 8, 10, OUTLINE);
+    px(ctx, -11, -9 + legAlt * 0.5, 6, 8, tint('#3c3647'));
+    px(ctx, 5, -9 - legAlt * 0.5, 6, 8, tint('#3c3647'));
     px(ctx, -15, -33 - breathe, 30, 25, OUTLINE);
     px(ctx, -14, -32 - breathe, 28, 23, tint('#4b4358'));
     px(ctx, -10, -28 - breathe, 20, 14, tint('#2e2836'));
-    // Glowing elemental core
     px(ctx, -5, -24 - breathe, 10, 9, coreColor);
     px(ctx, -3, -22 - breathe, 6, 5, '#ffffff');
-    // Arms / gauntlets
-    px(ctx, -21, -28 - breathe, 7, 17, OUTLINE);
-    px(ctx, 14, -28 - breathe, 7, 17, OUTLINE);
-    px(ctx, -20, -27 - breathe, 5, 15, tint('#595069'));
-    px(ctx, 15, -27 - breathe, 5, 15, tint('#595069'));
-    // Horned crown head
+    px(ctx, -21, -28 - breathe - legAlt, 7, 17, OUTLINE);
+    px(ctx, 14, -28 - breathe + legAlt, 7, 17, OUTLINE);
+    px(ctx, -20, -27 - breathe - legAlt, 5, 15, tint('#595069'));
+    px(ctx, 15, -27 - breathe + legAlt, 5, 15, tint('#595069'));
     px(ctx, -10, -44 - breathe, 20, 12, OUTLINE);
     px(ctx, -9, -43 - breathe, 18, 10, tint('#595069'));
     px(ctx, -12, -48 - breathe, 4, 8, OUTLINE);
@@ -370,7 +466,6 @@ export function drawPropSprite(ctx: CanvasRenderingContext2D, kind: PropKind, x:
       px(ctx, rx - 4, ry - 12, 8, 14, OUTLINE);
       px(ctx, rx - 3, ry - 11, 6, 12, '#784e2d');
       px(ctx, rx - 2, ry - 11, 2, 11, '#94653d');
-      // Layered canopy
       px(ctx, rx - 15, ry - 30, 30, 19, OUTLINE);
       px(ctx, rx - 12, ry - 36, 24, 9, OUTLINE);
       px(ctx, rx - 14, ry - 29, 28, 17, '#2f6d3b');
@@ -395,20 +490,16 @@ export function drawPropSprite(ctx: CanvasRenderingContext2D, kind: PropKind, x:
       const roof = kind === 'cottage_blue' ? '#365a8a' : '#9c3f34';
       const roofHi = kind === 'cottage_blue' ? '#4f7db3' : '#be594b';
       drawShadow(ctx, rx, ry + 2, 27, 8);
-      // Timber & plaster walls
       px(ctx, rx - 22, ry - 20, 44, 22, OUTLINE);
       px(ctx, rx - 21, ry - 19, 42, 20, '#d8cab1');
       px(ctx, rx - 21, ry - 4, 42, 5, '#8c7e6a');
-      // Door
       px(ctx, rx - 5, ry - 12, 10, 13, OUTLINE);
       px(ctx, rx - 4, ry - 11, 8, 12, '#7c4c28');
       px(ctx, rx + 2, ry - 5, 1, 1, '#f5c15d');
-      // Warm glowing windows
       px(ctx, rx - 17, ry - 13, 8, 7, OUTLINE);
       px(ctx, rx - 16, ry - 12, 6, 5, '#f5d76e');
       px(ctx, rx + 9, ry - 13, 8, 7, OUTLINE);
       px(ctx, rx + 10, ry - 12, 6, 5, '#f5d76e');
-      // Pitched roof
       px(ctx, rx - 26, ry - 34, 52, 16, OUTLINE);
       px(ctx, rx - 25, ry - 33, 50, 14, roof);
       px(ctx, rx - 22, ry - 37, 44, 6, OUTLINE);
@@ -421,10 +512,9 @@ export function drawPropSprite(ctx: CanvasRenderingContext2D, kind: PropKind, x:
       px(ctx, rx - 13, ry - 7, 26, 9, OUTLINE);
       px(ctx, rx - 12, ry - 6, 24, 7, '#a69e92');
       px(ctx, rx - 9, ry - 10, 18, 5, '#cbc4b8');
-      // Hovering Spirit Crystal
       const cy = -23 + Math.sin(time * 3.5) * 2.5;
       ctx.save();
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.24)';
       ctx.beginPath();
       ctx.arc(rx, ry + cy + 4, 13 + Math.sin(time * 4) * 2, 0, Math.PI * 2);
       ctx.fill();
@@ -433,6 +523,32 @@ export function drawPropSprite(ctx: CanvasRenderingContext2D, kind: PropKind, x:
       px(ctx, rx - 4, ry + cy - 3, 8, 12, '#38bdf8');
       px(ctx, rx - 2, ry + cy - 6, 4, 18, '#7dd3fc');
       px(ctx, rx - 1, ry + cy - 2, 2, 6, '#e0f2fe');
+      break;
+    }
+    case 'portal': {
+      // Swirling Elemental Rift Dungeon Portal
+      drawShadow(ctx, rx, ry + 2, 17, 7);
+      px(ctx, rx - 14, ry - 30, 5, 32, OUTLINE);
+      px(ctx, rx + 9, ry - 30, 5, 32, OUTLINE);
+      px(ctx, rx - 13, ry - 29, 3, 30, '#5a5068');
+      px(ctx, rx + 10, ry - 29, 3, 30, '#5a5068');
+      px(ctx, rx - 14, ry - 34, 28, 6, OUTLINE);
+      px(ctx, rx - 13, ry - 33, 26, 4, '#6d627d');
+      ctx.save();
+      const pulse = Math.sin(time * 5) * 1.5;
+      ctx.fillStyle = 'rgba(168, 85, 247, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(rx, ry - 16, 10 + pulse, 13 + pulse, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#c084fc';
+      ctx.beginPath();
+      ctx.ellipse(rx, ry - 16, 6.5, 9.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f5d0fe';
+      ctx.beginPath();
+      ctx.ellipse(rx, ry - 16, 3, 5 + Math.sin(time * 8), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
       break;
     }
     case 'campfire': {

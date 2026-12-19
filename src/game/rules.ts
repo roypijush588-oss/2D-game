@@ -1,8 +1,13 @@
 import type {
   BiomeId,
   ClassDefinition,
+  DungeonFloorConfig,
   EnemyKind,
   EnemyPolicy,
+  EquippedGear,
+  GearItem,
+  GearRarity,
+  GearSlot,
   GearState,
   HeroClass,
   OutfitDefinition,
@@ -338,7 +343,196 @@ export const ENEMY_CONFIGS: Record<EnemyKind, EnemyArchetypeConfig> = {
     oreChance: 1.0,
     isBoss: true,
   },
+  moss_warden: {
+    kind: 'moss_warden',
+    name: 'Moss Warden',
+    policy: 'boss',
+    biome: 'forest',
+    hp: 580,
+    atk: 26,
+    speed: 30,
+    radius: 15,
+    xp: 240,
+    gold: 190,
+    oreChance: 1.0,
+    isBoss: true,
+  },
+  ember_monarch: {
+    kind: 'ember_monarch',
+    name: 'Ember Monarch',
+    policy: 'boss',
+    biome: 'desert',
+    hp: 760,
+    atk: 32,
+    speed: 38,
+    radius: 15,
+    xp: 300,
+    gold: 235,
+    oreChance: 1.0,
+    isBoss: true,
+  },
 };
+
+export const RARITY_COLORS: Record<GearRarity, string> = {
+  common: '#cbd5e1',
+  rare: '#38bdf8',
+  epic: '#c084fc',
+  mythic: '#f5c15d',
+};
+
+export const RARITY_LABELS: Record<GearRarity, string> = {
+  common: 'Common',
+  rare: 'Rare',
+  epic: 'Epic',
+  mythic: 'Mythic',
+};
+
+export const RARITY_RANK: Record<GearRarity, number> = {
+  common: 0,
+  rare: 1,
+  epic: 2,
+  mythic: 3,
+};
+
+const RARITY_MULT: Record<GearRarity, number> = {
+  common: 1.0,
+  rare: 1.45,
+  epic: 2.05,
+  mythic: 2.9,
+};
+
+const GEAR_PREFIXES: Record<GearRarity, string[]> = {
+  common: ['Iron', 'Oak', 'Clay', 'Worn'],
+  rare: ['Cobalt', 'Sylvan', 'Gilded', 'Zephyr'],
+  epic: ['Arcane', 'Crimson', 'Storm', 'Void'],
+  mythic: ['Solar', 'Celestial', 'Primeval', 'Eternal'],
+};
+
+const GEAR_BASES: Record<GearSlot, string[]> = {
+  weapon: ['Blade', 'Staff', 'Edge', 'Cleaver'],
+  armor: ['Mail', 'Mantle', 'Plate', 'Brigandine'],
+  ring: ['Signet', 'Band', 'Loop', 'Seal'],
+};
+
+let lootSeq = 1;
+
+export function rollEquipmentDrop(
+  tierLevel: number,
+  rng: () => number = Math.random,
+  minRarity: GearRarity = 'common',
+  forcedSlot?: GearSlot
+): GearItem {
+  const safeLv = Math.max(1, Math.floor(tierLevel));
+  const rRoll = rng();
+  let rarity: GearRarity = 'common';
+  if (rRoll > 0.94) rarity = 'mythic';
+  else if (rRoll > 0.78) rarity = 'epic';
+  else if (rRoll > 0.46) rarity = 'rare';
+
+  if (RARITY_RANK[rarity] < RARITY_RANK[minRarity]) {
+    rarity = minRarity;
+  }
+
+  const slots: GearSlot[] = ['weapon', 'armor', 'ring'];
+  const slot = forcedSlot ?? slots[Math.floor(rng() * slots.length) % 3];
+  const mult = RARITY_MULT[rarity] * (1 + (safeLv - 1) * 0.18);
+  const variance = () => 0.85 + rng() * 0.35;
+
+  const prefixes = GEAR_PREFIXES[rarity];
+  const bases = GEAR_BASES[slot];
+  const name = `${prefixes[Math.floor(rng() * prefixes.length) % prefixes.length]} ${bases[Math.floor(rng() * bases.length) % bases.length]}`;
+
+  const item: GearItem = {
+    id: `g_${Date.now().toString(36)}_${lootSeq++}_${Math.floor(rng() * 999)}`,
+    name,
+    slot,
+    rarity,
+    level: safeLv,
+    atk: 0,
+    hp: 0,
+    def: 0,
+    mp: 0,
+    critPct: 0,
+  };
+
+  if (slot === 'weapon') {
+    item.atk = Math.max(3, Math.round(9 * mult * variance()));
+    if (RARITY_RANK[rarity] >= 1) item.critPct = Math.round((2 + RARITY_RANK[rarity] * 2.5) * variance());
+    if (RARITY_RANK[rarity] >= 2) item.mp = Math.round(10 * mult * 0.6);
+  } else if (slot === 'armor') {
+    item.hp = Math.max(14, Math.round(32 * mult * variance()));
+    item.def = Math.max(2, Math.round(3.5 * mult * variance()));
+    if (RARITY_RANK[rarity] >= 2) item.atk = Math.round(4 * mult * 0.5);
+  } else {
+    item.atk = Math.max(2, Math.round(4.5 * mult * variance()));
+    item.mp = Math.max(8, Math.round(16 * mult * variance()));
+    item.critPct = Math.max(2, Math.round((3 + RARITY_RANK[rarity] * 3) * variance()));
+    if (RARITY_RANK[rarity] >= 1) item.hp = Math.round(14 * mult * 0.6);
+  }
+
+  return item;
+}
+
+export function getGearPower(item: GearItem | null): number {
+  if (!item) return 0;
+  return Math.round(item.atk * 3.5 + item.hp * 0.55 + item.def * 4 + item.mp * 0.4 + item.critPct * 5);
+}
+
+export function getSalvageValue(item: GearItem): { gold: number; ore: number } {
+  const rank = RARITY_RANK[item.rarity];
+  return {
+    gold: Math.round((24 + item.level * 9) * (1 + rank * 1.1)),
+    ore: Math.max(1, rank + Math.floor(item.level / 4)),
+  };
+}
+
+export function getDungeonFloorConfig(floor: number): DungeonFloorConfig {
+  const f = Math.max(1, Math.floor(floor));
+  const cycle = (f - 1) % 3;
+  if (cycle === 0) {
+    return {
+      floor: f,
+      name: `Floor ${f} · Emerald Sanctum`,
+      biome: 'forest',
+      enemyCount: Math.min(12, 5 + Math.floor(f * 0.9)),
+      enemyKinds: ['slime', 'spore', 'golem'],
+      bossKind: 'moss_warden',
+      bossName: 'Moss Warden',
+      minRarity: f >= 4 ? 'epic' : 'rare',
+      rewardGold: 130 + f * 55,
+      rewardOre: 3 + Math.floor(f * 1.2),
+      rewardXp: 160 + f * 75,
+    };
+  }
+  if (cycle === 1) {
+    return {
+      floor: f,
+      name: `Floor ${f} · Sunfire Vault`,
+      biome: 'desert',
+      enemyCount: Math.min(13, 6 + Math.floor(f * 0.9)),
+      enemyKinds: ['scorpion', 'wraith', 'golem'],
+      bossKind: 'ember_monarch',
+      bossName: 'Ember Monarch',
+      minRarity: f >= 5 ? 'epic' : 'rare',
+      rewardGold: 170 + f * 60,
+      rewardOre: 4 + Math.floor(f * 1.3),
+      rewardXp: 210 + f * 85,
+    };
+  }
+  return {
+    floor: f,
+    name: `Floor ${f} · Obsidian Core`,
+    biome: 'ruins',
+    enemyCount: Math.min(14, 7 + Math.floor(f * 0.85)),
+    enemyKinds: ['wraith', 'golem', 'scorpion'],
+    bossKind: 'titan',
+    bossName: 'Elemental Titan',
+    minRarity: f >= 6 ? 'mythic' : 'epic',
+    rewardGold: 240 + f * 75,
+    rewardOre: 5 + Math.floor(f * 1.6),
+    rewardXp: 290 + f * 110,
+  };
+}
 
 export const QUEST_CHAIN: QuestDefinition[] = [
   {
@@ -450,7 +644,8 @@ export function computeHeroStats(
   level: number,
   gear: GearState,
   rebirths: number,
-  outfitId: OutfitId = 'classic'
+  outfitId: OutfitId = 'classic',
+  equipped?: EquippedGear
 ): {
   maxHp: number;
   maxMp: number;
@@ -471,16 +666,31 @@ export function computeHeroStats(
   const ringCrit = Math.min(0.24, (gear.ringTier - 1) * 0.03);
   const ringMp = (gear.ringTier - 1) * 12;
 
-  const baseMaxHp = cls.baseHp + lvOffset * 20 + armorHp;
-  const baseAtk = cls.baseAtk + lvOffset * 4.5 + weaponAtk + ringAtk;
+  const eqItems = equipped ? [equipped.weapon, equipped.armor, equipped.ring] : [];
+  let eqAtk = 0;
+  let eqHp = 0;
+  let eqDef = 0;
+  let eqMp = 0;
+  let eqCrit = 0;
+  for (const it of eqItems) {
+    if (!it) continue;
+    eqAtk += it.atk;
+    eqHp += it.hp;
+    eqDef += it.def;
+    eqMp += it.mp;
+    eqCrit += it.critPct / 100;
+  }
+
+  const baseMaxHp = cls.baseHp + lvOffset * 20 + armorHp + eqHp;
+  const baseAtk = cls.baseAtk + lvOffset * 4.5 + weaponAtk + ringAtk + eqAtk;
 
   return {
     maxHp: Math.round(baseMaxHp * rb.hpMult * (1 + outfit.hpBonusPct)),
-    maxMp: Math.round(cls.baseMp + lvOffset * 10 + ringMp),
+    maxMp: Math.round(cls.baseMp + lvOffset * 10 + ringMp + eqMp),
     atk: Math.round(baseAtk * rb.atkMult * (1 + outfit.atkBonusPct)),
-    def: Math.round(cls.baseDef + lvOffset * 1.4 + armorDef),
+    def: Math.round(cls.baseDef + lvOffset * 1.4 + armorDef + eqDef),
     speed: Math.round(cls.speed * rb.spdMult),
-    critChance: Math.min(0.65, cls.critChance + ringCrit),
+    critChance: Math.min(0.75, cls.critChance + ringCrit + eqCrit),
   };
 }
 
@@ -580,14 +790,22 @@ export function createDefaultSave(heroClass: HeroClass = 'warrior'): SaveData {
       armorTier: 1,
       ringTier: 1,
     },
+    equipped: {
+      weapon: null,
+      armor: null,
+      ring: null,
+    },
+    inventory: [],
     questIndex: 0,
     questProgress: 0,
     kills: 0,
     bossDefeats: 0,
+    highestDungeonFloor: 1,
     bestScore: 0,
     score: 0,
     autoHunt: false,
     muted: false,
+    musicMuted: false,
   };
 }
 

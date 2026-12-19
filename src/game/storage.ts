@@ -49,14 +49,22 @@ export function loadSave(): SaveData {
         armorTier: num(parsed.gear?.armorTier, 1, 1),
         ringTier: num(parsed.gear?.ringTier, 1, 1),
       },
+      equipped: {
+        weapon: parsed.equipped?.weapon ?? null,
+        armor: parsed.equipped?.armor ?? null,
+        ring: parsed.equipped?.ring ?? null,
+      },
+      inventory: Array.isArray(parsed.inventory) ? parsed.inventory.slice(0, 24) : [],
       questIndex: num(parsed.questIndex, 0, 0),
       questProgress: num(parsed.questProgress, 0, 0),
       kills: num(parsed.kills, 0, 0),
       bossDefeats: num(parsed.bossDefeats, 0, 0),
+      highestDungeonFloor: num(parsed.highestDungeonFloor, 1, 1),
       bestScore: num(parsed.bestScore, 0, 0),
       score: num(parsed.score, 0, 0),
       autoHunt: Boolean(parsed.autoHunt),
       muted: Boolean(parsed.muted),
+      musicMuted: Boolean(parsed.musicMuted),
     };
   } catch {
     return fallback;

@@ -8,10 +8,14 @@ import {
   createDefaultSave,
   getBiomeAt,
   getCurrentQuest,
+  getDungeonFloorConfig,
+  getGearPower,
+  getSalvageValue,
   getUpgradeCost,
   QUEST_CHAIN,
   rebirthMultipliers,
   REBIRTH_MIN_LEVEL,
+  rollEquipmentDrop,
   TILE_SIZE,
   xpForLevel,
 } from './rules';
@@ -39,6 +43,34 @@ test('computeHeroStats scales with gear tiers, rebirths, and outfits', () => {
   assert.ok(upgraded.def > base.def);
   assert.ok(upgraded.speed > base.speed);
   assert.ok(upgraded.critChance > base.critChance);
+});
+
+test('equipped rarity gear adds bonus stats cleanly', () => {
+  const weapon = rollEquipmentDrop(5, () => 0.9, 'epic', 'weapon');
+  const withoutEq = computeHeroStats('mage', 5, { weaponTier: 1, armorTier: 1, ringTier: 1 }, 0, 'classic');
+  const withEq = computeHeroStats('mage', 5, { weaponTier: 1, armorTier: 1, ringTier: 1 }, 0, 'classic', {
+    weapon,
+    armor: null,
+    ring: null,
+  });
+
+  assert.equal(weapon.rarity, 'epic');
+  assert.ok(withEq.atk > withoutEq.atk);
+  assert.ok(getGearPower(weapon) > 0);
+  assert.ok(getSalvageValue(weapon).gold > 20);
+});
+
+test('dungeon floor configs cycle bosses and scale rewards', () => {
+  const f1 = getDungeonFloorConfig(1);
+  const f2 = getDungeonFloorConfig(2);
+  const f3 = getDungeonFloorConfig(3);
+  const f4 = getDungeonFloorConfig(4);
+  assert.equal(f1.bossKind, 'moss_warden');
+  assert.equal(f2.bossKind, 'ember_monarch');
+  assert.equal(f3.bossKind, 'titan');
+  assert.equal(f4.bossKind, 'moss_warden');
+  assert.ok(f4.rewardGold > f1.rewardGold);
+  assert.ok(f3.rewardXp > f1.rewardXp);
 });
 
 test('rebirthMultipliers cap speed reasonably while boosting power', () => {

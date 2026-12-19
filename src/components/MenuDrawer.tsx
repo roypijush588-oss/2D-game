@@ -1,13 +1,18 @@
-import { Crown, Shield, Sparkles, Sword, X } from 'lucide-react';
+import { Crown, Flame, Shield, Sparkles, Sword, Trash2, X } from 'lucide-react';
 import {
   CLASS_DEFS,
+  getDungeonFloorConfig,
+  getGearPower,
+  getSalvageValue,
   getUpgradeCost,
   HP_POTION_COST,
   MP_POTION_COST,
   OUTFIT_DEFS,
+  RARITY_COLORS,
+  RARITY_LABELS,
   REBIRTH_MIN_LEVEL,
 } from '../game/rules';
-import type { DrawerTab, GearState, HeroClass, HudSnapshot, OutfitId } from '../game/types';
+import type { DrawerTab, GearItem, GearSlot, GearState, HeroClass, HudSnapshot, OutfitId } from '../game/types';
 import { ClassIcon, CoinIcon, OreIcon, PotionIcon } from './Icons';
 
 interface MenuDrawerProps {
@@ -21,6 +26,20 @@ interface MenuDrawerProps {
   onChangeClass: (heroClass: HeroClass) => void;
   onReincarnate: () => void;
   onNavigateQuest: () => void;
+  onEquipItem: (itemId: string) => void;
+  onSalvageItem: (itemId: string) => void;
+  onEnterDungeon: (floor: number) => void;
+  onExitDungeon: () => void;
+}
+
+function formatItemStats(it: GearItem): string {
+  const parts: string[] = [];
+  if (it.atk > 0) parts.push(`+${it.atk} ATK`);
+  if (it.hp > 0) parts.push(`+${it.hp} HP`);
+  if (it.def > 0) parts.push(`+${it.def} DEF`);
+  if (it.mp > 0) parts.push(`+${it.mp} MP`);
+  if (it.critPct > 0) parts.push(`+${it.critPct}% Crit`);
+  return parts.join(' · ');
 }
 
 export function MenuDrawer({
@@ -34,6 +53,10 @@ export function MenuDrawer({
   onChangeClass,
   onReincarnate,
   onNavigateQuest,
+  onEquipItem,
+  onSalvageItem,
+  onEnterDungeon,
+  onExitDungeon,
 }: MenuDrawerProps) {
   if (tab === 'none') return null;
 
@@ -43,21 +66,35 @@ export function MenuDrawer({
     { key: 'ringTier', label: 'Spirit Ring', stat: '+ATK, MP & Crit', icon: Sparkles },
   ];
 
+  const equipSlots: Array<{ slot: GearSlot; label: string }> = [
+    { slot: 'weapon', label: 'Weapon' },
+    { slot: 'armor', label: 'Armor' },
+    { slot: 'ring', label: 'Ring' },
+  ];
+
+  const dungeonFloors = [
+    Math.max(1, hud.highestDungeonFloor - 2),
+    Math.max(1, hud.highestDungeonFloor - 1),
+    hud.highestDungeonFloor,
+  ].filter((v, i, arr) => arr.indexOf(v) === i);
+
   return (
-    <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center p-3 bg-black/45">
+    <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center p-2.5 sm:p-4 bg-black/50">
       <div
         role="dialog"
         aria-label="Character Menu"
-        className="pixel-panel w-full max-w-[490px] max-h-[88%] flex flex-col rounded-lg overflow-hidden text-[#f4efe2]"
+        className="pixel-panel w-full max-w-[540px] max-h-[90%] flex flex-col rounded-lg overflow-hidden text-[#f4efe2]"
       >
         {/* Header tabs */}
         <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[#6e5639] bg-[#1a1612]">
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 overflow-x-auto">
             {(
               [
-                { id: 'gear', label: 'Gear & Shop' },
+                { id: 'bag', label: `Bag (${hud.inventory.length})` },
+                { id: 'gear', label: 'Forge' },
+                { id: 'dungeon', label: 'Rift Dungeon' },
                 { id: 'quest', label: 'Quests' },
-                { id: 'hero', label: 'Hero & Rebirth' },
+                { id: 'hero', label: 'Hero' },
               ] as const
             ).map((item) => (
               <button
@@ -74,7 +111,7 @@ export function MenuDrawer({
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 shrink-0">
             <div className="hidden sm:flex items-center gap-2 text-xs font-pixel tabular-nums">
               <span className="flex items-center gap-1 text-[#facc15]">
                 <CoinIcon /> {hud.gold}
@@ -96,6 +133,162 @@ export function MenuDrawer({
 
         {/* Body */}
         <div className="p-3 overflow-y-auto space-y-3 text-sm">
+          {tab === 'bag' && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between text-xs text-[#cbbda0]">
+                <span>Equipped Relics</span>
+                <span className="tabular-nums text-[#f5c15d] font-pixel text-[10px]">
+                  ATK {hud.atk} · DEF {hud.def} · {hud.critChance}% CRIT
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {equipSlots.map(({ slot, label }) => {
+                  const it = hud.equipped[slot];
+                  const col = it ? RARITY_COLORS[it.rarity] : '#5a4631';
+                  return (
+                    <div
+                      key={slot}
+                      className="p-2 rounded bg-[#231d17] border-2"
+                      style={{ borderColor: col }}
+                    >
+                      <div className="text-[10px] text-[#b9ab90]">{label}</div>
+                      {it ? (
+                        <>
+                          <div className="text-xs font-bold truncate" style={{ color: col }}>
+                            {it.name}
+                          </div>
+                          <div className="text-[10px] text-[#d6cbb3] leading-tight mt-0.5">
+                            {formatItemStats(it)}
+                          </div>
+                        </>
+                      ) : (
+                        <div className="text-[11px] text-[#7c7060] mt-1">Empty</div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="text-xs text-[#cbbda0]">Looted Drops</div>
+              {hud.inventory.length === 0 ? (
+                <div className="p-4 text-center rounded bg-[#201a15] border border-[#4a3b2a] text-xs text-[#b9ab90]">
+                  Defeat monsters or clear Rift Dungeon floors to collect Rare, Epic, and Mythic gear.
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {hud.inventory.map((it) => {
+                    const col = RARITY_COLORS[it.rarity];
+                    const curPower = getGearPower(hud.equipped[it.slot]);
+                    const newPower = getGearPower(it);
+                    const delta = newPower - curPower;
+                    const salv = getSalvageValue(it);
+                    return (
+                      <div
+                        key={it.id}
+                        className="flex items-center justify-between gap-2 px-2.5 py-2 rounded bg-[#251f19] border"
+                        style={{ borderColor: col }}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-bold truncate" style={{ color: col }}>
+                              {it.name}
+                            </span>
+                            <span className="text-[10px] text-[#cbbda0] capitalize">
+                              {RARITY_LABELS[it.rarity]} {it.slot}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-[#d6cbb3] tabular-nums">
+                            {formatItemStats(it)}{' '}
+                            <span className={delta >= 0 ? 'text-[#4ade80]' : 'text-[#f87171]'}>
+                              ({delta >= 0 ? `+${delta}` : delta})
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => onEquipItem(it.id)}
+                            className="pixel-btn px-2.5 py-1 rounded bg-[#d99126] text-[#181216] font-bold text-[11px]"
+                          >
+                            Equip
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Salvage ${it.name} for ${salv.gold} gold`}
+                            onClick={() => onSalvageItem(it.id)}
+                            className="pixel-btn px-1.5 py-1 rounded bg-[#362624] border border-[#7c3d35] text-[#fca5a5] text-[10px] flex items-center gap-1"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>{salv.gold}G</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === 'dungeon' && (
+            <div className="space-y-3">
+              <div className="p-3 rounded bg-[#261c2e]/90 border-2 border-[#a855f7] flex items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-1.5 font-pixel text-xs text-[#f0abfc]">
+                    <Flame className="w-4 h-4" />
+                    Elemental Rift Dungeon
+                  </div>
+                  <div className="text-xs text-[#e2d4ec] mt-0.5">
+                    Clear dense monster waves and defeat the Floor Guardian for guaranteed high-rarity loot.
+                  </div>
+                </div>
+                {hud.inDungeon && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onExitDungeon();
+                      onClose();
+                    }}
+                    className="pixel-btn px-3 py-1.5 rounded bg-[#4b3859] text-white text-xs font-bold border border-[#c084fc] whitespace-nowrap"
+                  >
+                    Exit Rift
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                {dungeonFloors.map((floor) => {
+                  const cfg = getDungeonFloorConfig(floor);
+                  const rCol = RARITY_COLORS[cfg.minRarity];
+                  return (
+                    <div
+                      key={floor}
+                      className="flex items-center justify-between gap-2 px-3 py-2.5 rounded bg-[#241e26] border border-[#6e527c]"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[#fff8e6]">{cfg.name}</div>
+                        <div className="text-[11px] text-[#cbbda0] tabular-nums">
+                          Boss: {cfg.bossName} · {cfg.rewardGold}G · {cfg.rewardOre} Ore ·{' '}
+                          <span style={{ color: rCol }}>{RARITY_LABELS[cfg.minRarity]}+ Drop</span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onEnterDungeon(floor);
+                          onClose();
+                        }}
+                        className="pixel-btn px-3 py-1.5 rounded bg-[#a855f7] text-white font-pixel text-[10px] font-bold whitespace-nowrap border border-[#f5d0fe]"
+                      >
+                        ENTER
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {tab === 'gear' && (
             <>
               <div className="flex items-center justify-between text-xs text-[#cbbda0]">
@@ -174,9 +367,7 @@ export function MenuDrawer({
                 <div className="text-[11px] uppercase tracking-wider text-[#f5c15d] font-pixel">
                   Active Quest
                 </div>
-                <div className="mt-1 text-sm font-bold text-[#fff8e6]">
-                  {hud.quest.title}
-                </div>
+                <div className="mt-1 text-sm font-bold text-[#fff8e6]">{hud.quest.title}</div>
                 <div className="mt-1 text-xs text-[#d6cbb3] tabular-nums">
                   {hud.quest.targetLabel}: {hud.questProgress} / {hud.quest.required}
                 </div>
@@ -210,8 +401,8 @@ export function MenuDrawer({
                   <div className="font-pixel text-sm text-[#e879f9]">{hud.bossDefeats}</div>
                 </div>
                 <div className="p-2 rounded bg-[#231d17] border border-[#5a4631]">
-                  <div className="text-[10px] text-[#b9ab90]">Best Score</div>
-                  <div className="font-pixel text-sm text-[#facc15]">{hud.bestScore}</div>
+                  <div className="text-[10px] text-[#b9ab90]">Best Rift</div>
+                  <div className="font-pixel text-sm text-[#c084fc]">F{hud.highestDungeonFloor}</div>
                 </div>
               </div>
             </div>
@@ -257,16 +448,11 @@ export function MenuDrawer({
                         type="button"
                         onClick={() => onSelectOutfit(oid)}
                         className={`pixel-btn flex items-center justify-between px-2 py-1.5 rounded border text-left text-[11px] ${
-                          equipped
-                            ? 'bg-[#382f24] border-[#f5c15d]'
-                            : 'bg-[#211c17] border-[#5a4631]'
+                          equipped ? 'bg-[#382f24] border-[#f5c15d]' : 'bg-[#211c17] border-[#5a4631]'
                         }`}
                       >
                         <span className="flex items-center gap-2 min-w-0">
-                          <span
-                            className="w-3.5 h-3.5 rounded-sm shrink-0 border border-black"
-                            style={{ backgroundColor: o.primary }}
-                          />
+                          <span className="w-3.5 h-3.5 rounded-sm shrink-0 border border-black" style={{ backgroundColor: o.primary }} />
                           <span className="truncate font-semibold">{o.name}</span>
                         </span>
                         <span className="font-pixel text-[9px] text-[#facc15] shrink-0 ml-1">

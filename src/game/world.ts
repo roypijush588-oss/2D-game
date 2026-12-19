@@ -30,7 +30,8 @@ export type PropKind =
   | 'bush'
   | 'signpost'
   | 'anvil'
-  | 'banner';
+  | 'banner'
+  | 'portal';
 
 export interface WorldProp {
   kind: PropKind;
@@ -46,6 +47,7 @@ export interface WorldData {
   props: WorldProp[];
   npcs: VillageNpc[];
   shrinePos: { x: number; y: number };
+  portalPos: { x: number; y: number };
   spawnPos: { x: number; y: number };
   bossSpawnPos: { x: number; y: number };
   groundCanvas: HTMLCanvasElement;
@@ -176,11 +178,13 @@ export function buildWorld(): WorldData {
 
   const props: WorldProp[] = [];
   const shrinePos = { x: 20 * TILE_SIZE, y: 36 * TILE_SIZE };
+  const portalPos = { x: 14.5 * TILE_SIZE, y: 35.5 * TILE_SIZE };
   const spawnPos = { x: 24 * TILE_SIZE, y: 38 * TILE_SIZE };
   const bossSpawnPos = { x: 94 * TILE_SIZE, y: 34 * TILE_SIZE };
 
   // Central Clay Village landmarks
   props.push({ kind: 'shrine', x: shrinePos.x, y: shrinePos.y, solidRadius: 12 });
+  props.push({ kind: 'portal', x: portalPos.x, y: portalPos.y, solidRadius: 10, label: 'Rift Dungeon' });
   props.push({ kind: 'campfire', x: 24 * TILE_SIZE, y: 34 * TILE_SIZE, solidRadius: 7 });
   props.push({ kind: 'cottage_blue', x: 13 * TILE_SIZE, y: 27 * TILE_SIZE, solidRadius: 20 });
   props.push({ kind: 'cottage_red', x: 26 * TILE_SIZE, y: 26 * TILE_SIZE, solidRadius: 20 });
@@ -439,6 +443,7 @@ export function buildWorld(): WorldData {
     props,
     npcs,
     shrinePos,
+    portalPos,
     spawnPos,
     bossSpawnPos,
     groundCanvas,

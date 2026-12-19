@@ -1,3 +1,4 @@
+import { useRef, useState, type PointerEvent } from 'react';
 import { CLASS_DEFS } from '../game/rules';
 import type { HeroClass, SkillSlot } from '../game/types';
 import { ClassIcon, PotionIcon, SkillGlyph } from './Icons';
@@ -12,7 +13,8 @@ interface ActionArcProps {
   autoHunt: boolean;
   onAttackDown: () => void;
   onAttackUp: () => void;
-  onSkill: (slot: SkillSlot) => void;
+  onSkill: (slot: SkillSlot, overrideAngle?: number) => void;
+  onAimPreview: (active: boolean, angle: number, range: number, color: string, canceled: boolean) => void;
   onPotion: (kind: 'hp' | 'mp') => void;
   onToggleAuto: () => void;
 }
@@ -28,21 +30,82 @@ export function ActionArc({
   onAttackDown,
   onAttackUp,
   onSkill,
+  onAimPreview,
   onPotion,
   onToggleAuto,
 }: ActionArcProps) {
   const cls = CLASS_DEFS[heroClass];
+  const dragRef = useRef<{
+    slot: SkillSlot;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    aimAngle: number | undefined;
+    canceled: boolean;
+  } | null>(null);
+  const [draggingSlot, setDraggingSlot] = useState<SkillSlot | null>(null);
 
-  // Classic Free Fire / Elemental mobile thumb-arc offsets around Attack button
   const skillPositions = [
-    { right: 'clamp(82px, 12vw, 102px)', bottom: 'clamp(6px, 1.5vh, 12px)' }, // Skill 1 (left of attack)
-    { right: 'clamp(64px, 9.6vw, 80px)', bottom: 'clamp(64px, 11vh, 80px)' }, // Skill 2 (upper diagonal)
-    { right: 'clamp(6px, 1.2vw, 10px)', bottom: 'clamp(82px, 14vh, 102px)' }, // Skill 3 (above attack)
+    { right: '92px', bottom: '10px' },
+    { right: '72px', bottom: '72px' },
+    { right: '10px', bottom: '92px' },
   ];
 
+  const handleSkillDown = (e: PointerEvent<HTMLButtonElement>, slot: SkillSlot) => {
+    e.stopPropagation();
+    const skill = cls.skills[slot];
+    if (cooldowns[slot] > 0 || mp < skill.mpCost) return;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    dragRef.current = {
+      slot,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      aimAngle: undefined,
+      canceled: false,
+    };
+    setDraggingSlot(slot);
+  };
+
+  const handleSkillMove = (e: PointerEvent<HTMLButtonElement>, slot: SkillSlot) => {
+    const d = dragRef.current;
+    if (!d || d.slot !== slot || d.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    const dx = e.clientX - d.startX;
+    const dy = e.clientY - d.startY;
+    const dist = Math.hypot(dx, dy);
+    const skill = cls.skills[slot];
+    if (dist > 14) {
+      const ang = Math.atan2(dy, dx);
+      d.aimAngle = ang;
+      d.canceled = false;
+      onAimPreview(true, ang, skill.range, skill.color, false);
+    } else {
+      d.aimAngle = undefined;
+      onAimPreview(false, 0, skill.range, skill.color, false);
+    }
+  };
+
+  const handleSkillUp = (e: PointerEvent<HTMLButtonElement>, slot: SkillSlot) => {
+    const d = dragRef.current;
+    if (!d || d.slot !== slot || d.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    dragRef.current = null;
+    setDraggingSlot(null);
+    onAimPreview(false, 0, 60, '#f5c15d', false);
+    onSkill(slot, d.aimAngle);
+    e.currentTarget.blur();
+  };
+
+  const handleSkillCancel = () => {
+    dragRef.current = null;
+    setDraggingSlot(null);
+    onAimPreview(false, 0, 60, '#f5c15d', false);
+  };
+
   return (
-    <div className="pointer-events-none relative" style={{ width: 'clamp(172px, 24vw, 224px)', height: 'clamp(150px, 26vh, 192px)' }}>
-      {/* Auto-Hunt toggle button nestled cleanly above skill arc */}
+    <div className="pointer-events-none relative" style={{ width: '204px', height: '164px' }}>
+      {/* Auto-Hunt toggle button */}
       <button
         type="button"
         tabIndex={-1}
@@ -52,7 +115,7 @@ export function ActionArc({
           e.currentTarget.blur();
           onToggleAuto();
         }}
-        className={`pointer-events-auto pixel-btn absolute right-[72px] bottom-[120px] sm:right-[78px] sm:bottom-[124px] lg:right-[84px] lg:bottom-[142px] px-2.5 h-7 rounded-md font-pixel text-[10px] tracking-wider flex items-center gap-1 border-2 whitespace-nowrap ${
+        className={`pointer-events-auto pixel-btn absolute right-[74px] bottom-[128px] px-2.5 h-7 rounded-md font-pixel text-[10px] tracking-wider flex items-center gap-1 border-2 whitespace-nowrap ${
           autoHunt
             ? 'bg-[#d99126] border-[#fff3c4] text-[#181216]'
             : 'bg-[#1c1a17]/88 border-[#7f6443] text-[#e7dec8]'
@@ -62,7 +125,7 @@ export function ActionArc({
       </button>
 
       {/* Quick HP / MP Potions */}
-      <div className="pointer-events-auto absolute bottom-[6px] right-[140px] sm:right-[154px] lg:right-[166px] flex flex-col gap-1.5">
+      <div className="pointer-events-auto absolute bottom-[12px] right-[150px] flex flex-col gap-1.5">
         <button
           type="button"
           tabIndex={-1}
@@ -97,34 +160,35 @@ export function ActionArc({
         </button>
       </div>
 
-      {/* 3 Skill Buttons with live sweep cooldown */}
+      {/* 3 Drag-to-Aim Skill Buttons with radial sweep cooldown */}
       {cls.skills.map((skill, idx) => {
         const slot = idx as SkillSlot;
         const cd = cooldowns[slot];
         const maxCd = maxCooldowns[slot];
         const ready = cd <= 0 && mp >= skill.mpCost;
         const pct = maxCd > 0 ? Math.min(1, cd / maxCd) : 0;
+        const activeDrag = draggingSlot === slot;
 
         return (
           <button
             key={skill.id}
             type="button"
             tabIndex={-1}
-            aria-label={`${skill.name} (${skill.role})`}
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              onSkill(slot);
-            }}
-            onClick={(e) => {
-              e.currentTarget.blur();
-            }}
-            className="pointer-events-auto pixel-btn absolute rounded-full flex items-center justify-center overflow-hidden"
+            aria-label={`${skill.name} (${skill.role}) — drag to aim`}
+            onPointerDown={(e) => handleSkillDown(e, slot)}
+            onPointerMove={(e) => handleSkillMove(e, slot)}
+            onPointerUp={(e) => handleSkillUp(e, slot)}
+            onPointerCancel={handleSkillCancel}
+            onLostPointerCapture={handleSkillCancel}
+            className={`pointer-events-auto pixel-btn absolute rounded-full flex items-center justify-center overflow-hidden touch-none ${
+              activeDrag ? 'scale-110' : ''
+            }`}
             style={{
               ...skillPositions[idx],
               width: 'clamp(44px, 6.2vw, 52px)',
               height: 'clamp(44px, 6.2vw, 52px)',
               background: ready ? 'rgba(26, 22, 19, 0.88)' : 'rgba(20, 18, 16, 0.78)',
-              border: `2px solid ${ready ? skill.color : '#5a4e42'}`,
+              border: `2px solid ${activeDrag ? '#fff3c4' : ready ? skill.color : '#5a4e42'}`,
               opacity: mp < skill.mpCost && cd <= 0 ? 0.58 : 1,
             }}
           >

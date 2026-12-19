@@ -12,7 +12,46 @@ export type EnemyKind =
   | 'golem'
   | 'scorpion'
   | 'wraith'
-  | 'titan';
+  | 'titan'
+  | 'moss_warden'
+  | 'ember_monarch';
+
+export type GearRarity = 'common' | 'rare' | 'epic' | 'mythic';
+
+export type GearSlot = 'weapon' | 'armor' | 'ring';
+
+export interface GearItem {
+  id: string;
+  name: string;
+  slot: GearSlot;
+  rarity: GearRarity;
+  level: number;
+  atk: number;
+  hp: number;
+  def: number;
+  mp: number;
+  critPct: number;
+}
+
+export interface EquippedGear {
+  weapon: GearItem | null;
+  armor: GearItem | null;
+  ring: GearItem | null;
+}
+
+export interface DungeonFloorConfig {
+  floor: number;
+  name: string;
+  biome: BiomeId;
+  enemyCount: number;
+  enemyKinds: EnemyKind[];
+  bossKind: EnemyKind;
+  bossName: string;
+  minRarity: GearRarity;
+  rewardGold: number;
+  rewardOre: number;
+  rewardXp: number;
+}
 
 export type EnemyPolicy =
   | 'hopper'
@@ -98,14 +137,18 @@ export interface SaveData {
   hpPotions: number;
   mpPotions: number;
   gear: GearState;
+  equipped: EquippedGear;
+  inventory: GearItem[];
   questIndex: number;
   questProgress: number;
   kills: number;
   bossDefeats: number;
+  highestDungeonFloor: number;
   bestScore: number;
   score: number;
   autoHunt: boolean;
   muted: boolean;
+  musicMuted: boolean;
 }
 
 export interface Entity {
@@ -246,8 +289,9 @@ export interface LootDrop {
   y: number;
   z: number;
   vz: number;
-  kind: 'gold' | 'ore' | 'hp_potion' | 'mp_potion' | 'gear_shard';
+  kind: 'gold' | 'ore' | 'hp_potion' | 'mp_potion' | 'gear_item';
   amount: number;
+  item?: GearItem;
   life: number;
   bobOffset: number;
 }
@@ -311,12 +355,20 @@ export interface HudSnapshot {
   hpPotions: number;
   mpPotions: number;
   gear: GearState;
+  equipped: EquippedGear;
+  inventory: GearItem[];
   atk: number;
   def: number;
+  critChance: number;
   score: number;
   bestScore: number;
   kills: number;
   bossDefeats: number;
+  highestDungeonFloor: number;
+  inDungeon: boolean;
+  dungeonFloor: number;
+  dungeonWaveLeft: number;
+  dungeonBossSpawned: boolean;
   biome: BiomeId;
   biomeName: string;
   quest: QuestDefinition;
@@ -326,11 +378,12 @@ export interface HudSnapshot {
   skillMaxCooldowns: [number, number, number];
   autoHunt: boolean;
   muted: boolean;
+  musicMuted: boolean;
   bossName: string | null;
   bossHp: number;
   bossMaxHp: number;
   bossPhase: number;
-  nearNpc: VillageNpc['role'] | 'shrine' | null;
+  nearNpc: VillageNpc['role'] | 'shrine' | 'portal' | null;
   canReincarnate: boolean;
   bannerText: string | null;
   lastRunDefeatInfo: {
@@ -343,4 +396,4 @@ export interface HudSnapshot {
   } | null;
 }
 
-export type DrawerTab = 'none' | 'gear' | 'quest' | 'hero';
+export type DrawerTab = 'none' | 'gear' | 'bag' | 'dungeon' | 'quest' | 'hero';

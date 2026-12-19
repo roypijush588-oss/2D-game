@@ -1,16 +1,89 @@
+type MusicTrack = 'none' | 'village' | 'battle';
+
 class SynthAudio {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private musicMuted = false;
   private lastCoinTime = 0;
   private coinPitchStep = 0;
   private noiseBuffer: AudioBuffer | null = null;
 
+  // Looping chiptune music sequencer state
+  private musicTrack: MusicTrack = 'none';
+  private musicTimer: number | null = null;
+  private musicStep = 0;
+
   public setMuted(muted: boolean): void {
     this.muted = muted;
+    if (muted) {
+      this.stopMusicLoop();
+    } else if (!this.musicMuted && this.musicTrack !== 'none') {
+      this.startMusicLoop();
+    }
   }
 
   public isMuted(): boolean {
     return this.muted;
+  }
+
+  public setMusicMuted(muted: boolean): void {
+    this.musicMuted = muted;
+    if (muted) {
+      this.stopMusicLoop();
+    } else if (!this.muted && this.musicTrack !== 'none') {
+      this.startMusicLoop();
+    }
+  }
+
+  public setMusicTrack(track: MusicTrack): void {
+    if (this.musicTrack === track) return;
+    this.musicTrack = track;
+    this.musicStep = 0;
+    this.stopMusicLoop();
+    if (track !== 'none' && !this.muted && !this.musicMuted) {
+      this.startMusicLoop();
+    }
+  }
+
+  private stopMusicLoop(): void {
+    if (this.musicTimer !== null) {
+      window.clearInterval(this.musicTimer);
+      this.musicTimer = null;
+    }
+  }
+
+  private startMusicLoop(): void {
+    this.stopMusicLoop();
+    if (this.musicTrack === 'none' || this.muted || this.musicMuted) return;
+
+    const isVillage = this.musicTrack === 'village';
+    const intervalMs = isVillage ? 275 : 210; // ~109 BPM village / ~142 BPM battle 8th-notes
+
+    // Warm pastoral C-major / A-minor village harp melody
+    const villageLead = [523, 0, 659, 784, 659, 0, 587, 523, 440, 0, 523, 659, 587, 0, 493, 0];
+    const villageBass = [261, 0, 261, 0, 220, 0, 220, 0, 174, 0, 174, 0, 196, 0, 196, 0];
+
+    // Adventurous D-minor battle / dungeon chiptune melody
+    const battleLead = [587, 659, 698, 0, 587, 880, 784, 698, 659, 0, 587, 523, 587, 0, 440, 0];
+    const battleBass = [146, 0, 146, 220, 174, 0, 174, 220, 130, 0, 130, 196, 146, 0, 110, 0];
+
+    this.musicTimer = window.setInterval(() => {
+      if (this.muted || this.musicMuted || this.musicTrack === 'none') return;
+      const ctx = this.ready();
+      if (!ctx) return;
+
+      const idx = this.musicStep % 16;
+      const lead = isVillage ? villageLead[idx] : battleLead[idx];
+      const bass = isVillage ? villageBass[idx] : battleBass[idx];
+
+      if (lead > 0) {
+        this.tone(lead, lead, isVillage ? 0.24 : 0.16, isVillage ? 'triangle' : 'square', isVillage ? 0.018 : 0.014);
+      }
+      if (bass > 0) {
+        this.tone(bass, bass, isVillage ? 0.26 : 0.18, 'triangle', isVillage ? 0.02 : 0.022);
+      }
+      this.musicStep += 1;
+    }, intervalMs);
   }
 
   public unlock(): void {
@@ -31,6 +104,9 @@ class SynthAudio {
         data[i] = Math.random() * 2 - 1;
       }
       this.noiseBuffer = buffer;
+    }
+    if (!this.musicMuted && this.musicTrack !== 'none' && this.musicTimer === null) {
+      this.startMusicLoop();
     }
   }
 
@@ -151,7 +227,7 @@ class SynthAudio {
     this.tone(520, 680, 0.09, 'sine', 0.032);
   }
 
-  public playPickup(kind: 'gold' | 'ore' | 'potion'): void {
+  public playPickup(kind: 'gold' | 'ore' | 'potion' | 'gear'): void {
     if (kind === 'gold') {
       const now = performance.now();
       if (now - this.lastCoinTime < 650) {
@@ -163,12 +239,18 @@ class SynthAudio {
       const scale = [660, 740, 880, 988, 1108, 1320];
       const freq = scale[this.coinPitchStep];
       this.tone(freq, freq * 1.18, 0.11, 'sine', 0.055);
+    } else if (kind === 'gear') {
+      [587, 784, 1046].forEach((n, i) => this.tone(n, n * 1.03, 0.16, 'triangle', 0.068, i * 0.055));
     } else if (kind === 'ore') {
       this.tone(523, 784, 0.14, 'triangle', 0.06);
     } else {
       this.tone(440, 660, 0.12, 'sine', 0.06);
       this.tone(660, 880, 0.14, 'triangle', 0.05, 0.05);
     }
+  }
+
+  public playPortal(): void {
+    [330, 440, 587, 880].forEach((n, i) => this.tone(n, n * 1.12, 0.22, 'sine', 0.058, i * 0.06));
   }
 
   public playHeal(): void {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Backpack, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { Backpack, Flame, Music, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { ActionArc } from './components/ActionArc';
 import { ClassIcon, CoinIcon, ElementalTitleLockup, OreIcon } from './components/Icons';
 import { MenuDrawer } from './components/MenuDrawer';
@@ -124,8 +124,8 @@ export default function App() {
                 </div>
 
                 {/* HP / MP Bars with trailing ghost bar & zero vertical clipping */}
-                <div className="flex flex-col gap-1 w-[148px] sm:w-[166px]">
-                  <div className="relative h-4 rounded-sm bg-[#211515]/92 border border-[#181216] overflow-hidden">
+                <div className="flex flex-col gap-1 w-[150px] sm:w-[168px]">
+                  <div className="relative h-[18px] rounded-sm bg-[#211515]/92 border border-[#181216] overflow-hidden">
                     <div
                       className="absolute inset-y-0 left-0 bg-[#fde68a]/85"
                       style={{ width: `${ghostPct}%` }}
@@ -134,19 +134,19 @@ export default function App() {
                       className="absolute inset-y-0 left-0 bg-[#dc4c3e]"
                       style={{ width: `${hpPct}%` }}
                     />
-                    <span className="relative z-10 px-1.5 h-full flex items-center justify-between text-[9px] font-pixel text-[#fff8e6] hud-text-shadow leading-none tabular-nums">
+                    <span className="relative z-10 px-1.5 h-full flex items-center justify-between text-[9px] font-pixel text-[#fff8e6] hud-text-shadow leading-none tabular-nums pt-[1px]">
                       <span>HP</span>
                       <span>
                         {hud.hp}/{hud.maxHp}
                       </span>
                     </span>
                   </div>
-                  <div className="relative h-3.5 rounded-sm bg-[#121c27]/92 border border-[#181216] overflow-hidden">
+                  <div className="relative h-4 rounded-sm bg-[#121c27]/92 border border-[#181216] overflow-hidden">
                     <div
                       className="absolute inset-y-0 left-0 bg-[#38bdf8]"
                       style={{ width: `${mpPct}%` }}
                     />
-                    <span className="relative z-10 px-1.5 h-full flex items-center justify-between text-[8px] font-pixel text-[#e0f2fe] hud-text-shadow leading-none tabular-nums">
+                    <span className="relative z-10 px-1.5 h-full flex items-center justify-between text-[8.5px] font-pixel text-[#e0f2fe] hud-text-shadow leading-none tabular-nums pt-[1px]">
                       <span>MP</span>
                       <span>
                         {hud.mp}/{hud.maxMp}
@@ -169,21 +169,30 @@ export default function App() {
                 )}
               </div>
 
-              {/* Compact Clickable Quest Tracker */}
+              {/* Compact Clickable Quest / Dungeon Tracker */}
               <button
                 type="button"
                 tabIndex={-1}
                 onClick={(e) => {
                   e.currentTarget.blur();
-                  eng?.navigateToQuest();
+                  if (hud.inDungeon) setDrawerTab('dungeon');
+                  else eng?.navigateToQuest();
                 }}
-                className="pointer-events-auto w-fit text-left px-2 py-1 rounded bg-[#181512]/82 border border-[#7f6443]/85 hover:border-[#f5c15d] transition-colors"
+                className={`pointer-events-auto w-fit text-left px-2 py-1 rounded bg-[#181512]/82 border transition-colors ${
+                  hud.inDungeon
+                    ? 'border-[#c084fc]/85 hover:border-[#f0abfc]'
+                    : 'border-[#7f6443]/85 hover:border-[#f5c15d]'
+                }`}
               >
-                <div className="text-[9px] font-pixel text-[#f5c15d] leading-tight whitespace-nowrap">
+                <div className={`text-[9px] font-pixel leading-tight whitespace-nowrap ${hud.inDungeon ? 'text-[#e879f9]' : 'text-[#f5c15d]'}`}>
                   {hud.biomeName}
                 </div>
                 <div className="text-[10px] font-semibold text-[#fff8e6] leading-tight tabular-nums whitespace-nowrap">
-                  {hud.quest.targetLabel} {hud.questProgress}/{hud.quest.required}
+                  {hud.inDungeon
+                    ? hud.dungeonBossSpawned
+                      ? 'Defeat Floor Guardian'
+                      : `Wave Left: ${hud.dungeonWaveLeft}`
+                    : `${hud.quest.targetLabel} ${hud.questProgress}/${hud.quest.required}`}
                 </div>
               </button>
             </div>
@@ -215,18 +224,35 @@ export default function App() {
 
             {/* TOP-RIGHT: Live World Minimap + Utility Icon Buttons */}
             <div className="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 flex items-start gap-1.5">
-              <div className="flex flex-col gap-1.5 pointer-events-auto">
+              <div className="grid grid-cols-2 gap-1.5 pointer-events-auto">
                 <button
                   type="button"
                   tabIndex={-1}
-                  aria-label="Open Gear and Hero Menu"
+                  aria-label="Open Bag and Gear Menu"
                   onClick={(e) => {
                     e.currentTarget.blur();
-                    setDrawerTab(drawerTab === 'none' ? 'gear' : 'none');
+                    setDrawerTab(drawerTab === 'none' ? 'bag' : 'none');
                   }}
-                  className="pixel-btn w-8 h-8 rounded bg-[#1c1814]/88 border border-[#9e7d53] flex items-center justify-center text-[#f5c15d]"
+                  className="pixel-btn relative w-8 h-8 rounded bg-[#1c1814]/88 border border-[#9e7d53] flex items-center justify-center text-[#f5c15d]"
                 >
                   <Backpack className="w-4 h-4" />
+                  {hud.inventory.length > 0 && (
+                    <span className="absolute -top-1 -right-1 px-1 rounded bg-[#c084fc] text-[#181216] font-pixel text-[7px] font-bold leading-tight tabular-nums">
+                      {hud.inventory.length}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label="Open Rift Dungeon Menu"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setDrawerTab(drawerTab === 'dungeon' ? 'none' : 'dungeon');
+                  }}
+                  className="pixel-btn w-8 h-8 rounded bg-[#241a2e]/90 border border-[#a855f7] flex items-center justify-center text-[#f0abfc]"
+                >
+                  <Flame className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
@@ -264,33 +290,41 @@ export default function App() {
               </div>
             </div>
 
-            {/* Context Village NPC quick-action prompt */}
+            {/* Context Village NPC / Portal quick-action prompt */}
             {hud.nearNpc && drawerTab === 'none' && (
               <button
                 type="button"
                 tabIndex={-1}
                 onClick={(e) => {
                   e.currentTarget.blur();
-                  setDrawerTab(hud.nearNpc === 'blacksmith' || hud.nearNpc === 'merchant' ? 'gear' : 'hero');
+                  if (hud.nearNpc === 'portal') setDrawerTab('dungeon');
+                  else if (hud.nearNpc === 'blacksmith' || hud.nearNpc === 'merchant') setDrawerTab('gear');
+                  else setDrawerTab('hero');
                 }}
-                className="pointer-events-auto pixel-btn absolute left-1/2 -translate-x-1/2 bottom-5 px-3 py-1 rounded bg-[#2c2318]/92 border-2 border-[#f5c15d] font-pixel text-[10px] text-[#fff3c4] whitespace-nowrap"
+                className={`pointer-events-auto pixel-btn absolute left-1/2 -translate-x-1/2 bottom-5 px-3 py-1 rounded border-2 font-pixel text-[10px] whitespace-nowrap ${
+                  hud.nearNpc === 'portal'
+                    ? 'bg-[#2c1a38]/95 border-[#e879f9] text-[#f5d0fe]'
+                    : 'bg-[#2c2318]/92 border-[#f5c15d] text-[#fff3c4]'
+                }`}
               >
-                {hud.nearNpc === 'priest'
-                  ? 'Talk: Spirit Priest'
-                  : hud.nearNpc === 'blacksmith'
-                    ? 'Forge: Blacksmith'
-                    : hud.nearNpc === 'merchant'
-                      ? 'Shop: Merchant'
-                      : 'Clay Shrine · Healing'}
+                {hud.nearNpc === 'portal'
+                  ? 'Enter Rift Dungeon'
+                  : hud.nearNpc === 'priest'
+                    ? 'Talk: Spirit Priest'
+                    : hud.nearNpc === 'blacksmith'
+                      ? 'Forge: Blacksmith'
+                      : hud.nearNpc === 'merchant'
+                        ? 'Shop: Merchant'
+                        : 'Clay Shrine · Healing'}
               </button>
             )}
 
-            {/* BOTTOM-LEFT: Virtual Analog Joystick */}
-            <div className="absolute bottom-3 left-3 sm:bottom-4 sm:left-4">
+            {/* BOTTOM-LEFT: Floating Virtual Analog Joystick */}
+            <div className="absolute bottom-0 left-0">
               <VirtualJoystick onMove={(x, y) => eng?.setJoystick(x, y)} />
             </div>
 
-            {/* BOTTOM-RIGHT: Free Fire-style Attack & Skill Arc */}
+            {/* BOTTOM-RIGHT: Free Fire-style Attack & Drag-to-Aim Skill Arc */}
             <div className="absolute bottom-2.5 right-2.5 sm:bottom-3.5 sm:right-3.5">
               <ActionArc
                 heroClass={hud.heroClass}
@@ -302,7 +336,10 @@ export default function App() {
                 autoHunt={hud.autoHunt}
                 onAttackDown={() => eng?.setAttackHeld(true)}
                 onAttackUp={() => eng?.setAttackHeld(false)}
-                onSkill={(slot) => eng?.useSkill(slot)}
+                onSkill={(slot, overrideAngle) => eng?.useSkill(slot, overrideAngle)}
+                onAimPreview={(active, angle, range, color, canceled) =>
+                  eng?.setAimPreview(active, angle, range, color, canceled)
+                }
                 onPotion={(kind) => eng?.usePotion(kind)}
                 onToggleAuto={() => eng?.toggleAutoHunt()}
               />
@@ -318,7 +355,7 @@ export default function App() {
           </div>
         )}
 
-        {/* IN-GAME GEAR / QUEST / HERO DRAWER */}
+        {/* IN-GAME BAG / FORGE / RIFT / QUEST / HERO DRAWER */}
         {hud && hud.phase === 'playing' && (
           <MenuDrawer
             tab={drawerTab}
@@ -331,20 +368,24 @@ export default function App() {
             onChangeClass={(cid) => eng?.setHeroClass(cid)}
             onReincarnate={() => eng?.reincarnate()}
             onNavigateQuest={() => eng?.navigateToQuest()}
+            onEquipItem={(id) => eng?.equipItem(id)}
+            onSalvageItem={(id) => eng?.salvageItem(id)}
+            onEnterDungeon={(floor) => eng?.enterDungeon(floor)}
+            onExitDungeon={() => eng?.exitDungeon()}
           />
         )}
 
         {/* PAUSE MODAL */}
         {hud && hud.phase === 'paused' && (
-          <div className="absolute inset-0 z-30 flex items-center justify-center p-4 bg-black/50">
-            <div className="pixel-panel w-full max-w-[300px] p-5 rounded-lg text-center space-y-4">
-              <h2 className="font-pixel text-lg text-[#f5c15d]">PAUSED</h2>
+          <div className="absolute inset-0 z-30 flex items-center justify-center p-3 bg-black/50">
+            <div className="pixel-panel w-full max-w-[290px] p-4 rounded-lg text-center space-y-3">
+              <h2 className="font-pixel text-base text-[#f5c15d]">PAUSED</h2>
               <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
-                <div className="p-2 rounded bg-[#231d17] border border-[#5a4631]">
+                <div className="p-1.5 rounded bg-[#231d17] border border-[#5a4631]">
                   <div className="text-[10px] text-[#b9ab90]">Level</div>
                   <div className="font-pixel text-sm text-white">{hud.level}</div>
                 </div>
-                <div className="p-2 rounded bg-[#231d17] border border-[#5a4631]">
+                <div className="p-1.5 rounded bg-[#231d17] border border-[#5a4631]">
                   <div className="text-[10px] text-[#b9ab90]">Kills</div>
                   <div className="font-pixel text-sm text-white">{hud.kills}</div>
                 </div>
@@ -359,10 +400,18 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => eng?.respawnPlayer()}
+                  onClick={() => eng?.toggleMusic()}
+                  className="pixel-btn w-full py-2 rounded bg-[#24211d] text-[#e7dec8] font-semibold text-xs border border-[#7f6443] flex items-center justify-center gap-1.5"
+                >
+                  <Music className="w-3.5 h-3.5 text-[#f5c15d]" />
+                  Music: {hud.musicMuted ? 'Off' : 'On'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => (hud.inDungeon ? eng?.exitDungeon() : eng?.respawnPlayer())}
                   className="pixel-btn w-full py-2 rounded bg-[#2d251d] text-[#f4efe2] font-semibold text-xs border border-[#7f6443]"
                 >
-                  Return to Clay Village
+                  {hud.inDungeon ? 'Exit Rift Dungeon' : 'Return to Clay Village'}
                 </button>
                 <button
                   type="button"
