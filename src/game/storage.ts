@@ -1,5 +1,6 @@
+import { EMPTY_RESOURCES } from './content';
 import { createDefaultSave, OUTFIT_DEFS } from './rules';
-import type { HeroClass, OutfitId, SaveData } from './types';
+import type { BiomeId, CompanionId, EnemyKind, HeroClass, OutfitId, ResourceBag, SaveData } from './types';
 
 const STORAGE_KEY = 'elemental_pixel_rpg_save_v1';
 const DB_NAME = 'elemental_pixel_rpg_db';
@@ -20,6 +21,25 @@ function isValidOutfit(val: unknown): val is OutfitId {
   return typeof val === 'string' && val in OUTFIT_DEFS;
 }
 
+function num(v: unknown, def: number, min = 0): number {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.floor(v)) : def;
+}
+
+function sanitizeResources(raw: unknown): ResourceBag {
+  const src = raw && typeof raw === 'object' ? (raw as Partial<ResourceBag>) : {};
+  return {
+    herb: num(src.herb, 0, 0),
+    crystal: num(src.crystal, 0, 0),
+    frost_shard: num(src.frost_shard, 0, 0),
+    moon_spore: num(src.moon_spore, 0, 0),
+    aether_core: num(src.aether_core, 0, 0),
+  };
+}
+
+/**
+ * Safely migrates v1 saves into v2 schema while keeping every existing item,
+ * level, gold, ore, outfit, dungeon floor, and audio preference intact.
+ */
 export function sanitizeSave(parsed: Partial<SaveData> | null | undefined): SaveData {
   const fallback = createDefaultSave('warrior');
   if (!parsed || typeof parsed !== 'object') return fallback;
@@ -36,14 +56,30 @@ export function sanitizeSave(parsed: Partial<SaveData> | null | undefined): Save
       ? parsed.outfit
       : 'classic';
 
-  const num = (v: unknown, def: number, min = 0) =>
-    typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.floor(v)) : def;
+  const unlockedRegions: BiomeId[] = Array.isArray(parsed.unlockedRegions) && parsed.unlockedRegions.length > 0
+    ? parsed.unlockedRegions
+    : ['village', 'forest', 'desert', 'ruins'];
+  if (!unlockedRegions.includes('village')) unlockedRegions.unshift('village');
+
+  const discoveredWaypoints: BiomeId[] = Array.isArray(parsed.discoveredWaypoints) && parsed.discoveredWaypoints.length > 0
+    ? parsed.discoveredWaypoints
+    : ['village'];
+  if (!discoveredWaypoints.includes('village')) discoveredWaypoints.unshift('village');
+
+  const level = num(parsed.level, 1, 1);
+  const existingRanks = parsed.skillRanks && typeof parsed.skillRanks === 'object' ? parsed.skillRanks : {};
+  const spentPoints = Object.values(existingRanks).reduce((a, b) => a + (typeof b === 'number' ? b : 0), 0);
+  const computedSkillPoints =
+    typeof parsed.skillPoints === 'number'
+      ? Math.max(0, Math.floor(parsed.skillPoints))
+      : Math.max(0, level - spentPoints);
 
   return {
+    saveVersion: 2,
     heroClass,
     outfit,
     unlockedOutfits,
-    level: num(parsed.level, 1, 1),
+    level,
     xp: num(parsed.xp, 0, 0),
     rebirths: num(parsed.rebirths, 0, 0),
     gold: num(parsed.gold, 60, 0),
@@ -60,7 +96,7 @@ export function sanitizeSave(parsed: Partial<SaveData> | null | undefined): Save
       armor: parsed.equipped?.armor ?? null,
       ring: parsed.equipped?.ring ?? null,
     },
-    inventory: Array.isArray(parsed.inventory) ? parsed.inventory.slice(0, 24) : [],
+    inventory: Array.isArray(parsed.inventory) ? parsed.inventory.slice(0, 36) : [],
     questIndex: num(parsed.questIndex, 0, 0),
     questProgress: num(parsed.questProgress, 0, 0),
     kills: num(parsed.kills, 0, 0),
@@ -71,6 +107,24 @@ export function sanitizeSave(parsed: Partial<SaveData> | null | undefined): Save
     autoHunt: Boolean(parsed.autoHunt),
     muted: Boolean(parsed.muted),
     musicMuted: Boolean(parsed.musicMuted),
+    // v2 expansion fields with safe migration defaults
+    unlockedRegions,
+    fogChunks: Array.isArray(parsed.fogChunks) ? parsed.fogChunks.slice(0, 128) : ['1,3', '2,3', '1,2'],
+    discoveredWaypoints,
+    completedSideQuests: Array.isArray(parsed.completedSideQuests) ? parsed.completedSideQuests : [],
+    skillPoints: computedSkillPoints,
+    skillRanks: { ...existingRanks },
+    resources: parsed.resources ? sanitizeResources(parsed.resources) : { ...EMPTY_RESOURCES },
+    activeCompanion: (parsed.activeCompanion as CompanionId | null) ?? null,
+    unlockedCompanions: Array.isArray(parsed.unlockedCompanions) ? parsed.unlockedCompanions : [],
+    bossRelics: Array.isArray(parsed.bossRelics) ? parsed.bossRelics : [],
+    defeatedBosses: Array.isArray(parsed.defeatedBosses) ? (parsed.defeatedBosses as EnemyKind[]) : [],
+    dawnheartCrafted: Boolean(parsed.dawnheartCrafted),
+    storyComplete: Boolean(parsed.storyComplete),
+    seenCutscenes: Array.isArray(parsed.seenCutscenes) ? parsed.seenCutscenes : [],
+    bestSurvivalWave: num(parsed.bestSurvivalWave, 0, 0),
+    bossRushBest: num(parsed.bossRushBest, 0, 0),
+    chestsOpened: Array.isArray(parsed.chestsOpened) ? parsed.chestsOpened : [],
   };
 }
 
@@ -100,8 +154,7 @@ async function readIdbRecord(): Promise<StoredRecord | null> {
   return new Promise((resolve) => {
     try {
       const tx = db.transaction(STORE_NAME, 'readonly');
-      const store = tx.objectStore(STORE_NAME);
-      const req = store.get(RECORD_KEY);
+      const req = tx.objectStore(STORE_NAME).get(RECORD_KEY);
       req.onsuccess = () => {
         const val = req.result as StoredRecord | SaveData | undefined;
         if (!val || typeof val !== 'object') {
@@ -127,9 +180,7 @@ async function writeIdbRecord(save: SaveData): Promise<void> {
   return new Promise((resolve) => {
     try {
       const tx = db.transaction(STORE_NAME, 'readwrite');
-      const store = tx.objectStore(STORE_NAME);
-      const record: StoredRecord = { data: save, updatedAt: Date.now() };
-      store.put(record, RECORD_KEY);
+      tx.objectStore(STORE_NAME).put({ data: save, updatedAt: Date.now() }, RECORD_KEY);
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
     } catch {
@@ -157,8 +208,7 @@ export function loadSave(): SaveData {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return createDefaultSave('warrior');
-    const parsed = JSON.parse(raw) as Partial<SaveData>;
-    return sanitizeSave(parsed);
+    return sanitizeSave(JSON.parse(raw) as Partial<SaveData>);
   } catch {
     return createDefaultSave('warrior');
   }
@@ -175,7 +225,6 @@ export async function loadSaveAsync(): Promise<SaveData | null> {
   }
 
   if (idbRecord) {
-    // Prefer IndexedDB when localStorage is empty or clearly behind
     const idbScore =
       idbRecord.data.level * 10000 +
       idbRecord.data.rebirths * 1000000 +
@@ -194,10 +243,7 @@ export async function loadSaveAsync(): Promise<SaveData | null> {
     }
   }
 
-  // Migrate existing localStorage save into IndexedDB for resilient offline durability
-  if (localSave) {
-    void writeIdbRecord(localSave);
-  }
+  if (localSave) void writeIdbRecord(localSave);
   return localSave;
 }
 
@@ -205,7 +251,7 @@ export function writeSave(save: SaveData): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(save));
   } catch {
-    // Ignore storage quota errors in sandboxed iframes
+    // Ignore quota errors
   }
   void writeIdbRecord(save);
 }

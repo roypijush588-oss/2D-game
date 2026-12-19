@@ -5,13 +5,18 @@ import {
   calculateDamage,
   canReincarnate,
   computeHeroStats,
+  computeSkillTreeBonuses,
   createDefaultSave,
+  ENEMY_CONFIGS,
   getBiomeAt,
+  getBossRushOrder,
   getCurrentQuest,
   getDungeonFloorConfig,
   getGearPower,
   getSalvageValue,
   getUpgradeCost,
+  MAP_COLS,
+  MAP_ROWS,
   QUEST_CHAIN,
   rebirthMultipliers,
   REBIRTH_MIN_LEVEL,
@@ -19,6 +24,7 @@ import {
   TILE_SIZE,
   xpForLevel,
 } from './rules';
+import { CAMPAIGN_QUESTS, REGION_LIST } from './content';
 
 test('xp curve strictly increases with level', () => {
   assert.ok(xpForLevel(2) > xpForLevel(1));
@@ -60,17 +66,27 @@ test('equipped rarity gear adds bonus stats cleanly', () => {
   assert.ok(getSalvageValue(weapon).gold > 20);
 });
 
-test('dungeon floor configs cycle bosses and scale rewards', () => {
+test('dungeon floor configs cycle all 8 bosses and scale rewards', () => {
   const f1 = getDungeonFloorConfig(1);
   const f2 = getDungeonFloorConfig(2);
   const f3 = getDungeonFloorConfig(3);
-  const f4 = getDungeonFloorConfig(4);
+  const f8 = getDungeonFloorConfig(8);
+  const f9 = getDungeonFloorConfig(9);
   assert.equal(f1.bossKind, 'moss_warden');
   assert.equal(f2.bossKind, 'ember_monarch');
   assert.equal(f3.bossKind, 'titan');
-  assert.equal(f4.bossKind, 'moss_warden');
-  assert.ok(f4.rewardGold > f1.rewardGold);
-  assert.ok(f3.rewardXp > f1.rewardXp);
+  assert.equal(f8.bossKind, 'malachar');
+  assert.equal(f9.bossKind, 'moss_warden');
+  assert.ok(f9.rewardGold > f1.rewardGold);
+  assert.ok(f8.rewardXp > f1.rewardXp);
+});
+
+test('boss rush order lists all 8 unique bosses ending with Malachar', () => {
+  const order = getBossRushOrder();
+  assert.equal(order.length, 8);
+  assert.equal(new Set(order).size, 8);
+  assert.equal(order[0], 'moss_warden');
+  assert.equal(order[7], 'malachar');
 });
 
 test('rebirthMultipliers cap speed reasonably while boosting power', () => {
@@ -107,18 +123,56 @@ test('canReincarnate enforces level or boss defeat gate', () => {
   assert.equal(canReincarnate(3, 1), true);
 });
 
-test('biome lookup matches village, forest, desert, and ruins layout', () => {
-  assert.equal(getBiomeAt(18 * TILE_SIZE, 36 * TILE_SIZE), 'village');
-  assert.equal(getBiomeAt(52 * TILE_SIZE, 22 * TILE_SIZE), 'forest');
-  assert.equal(getBiomeAt(60 * TILE_SIZE, 56 * TILE_SIZE), 'desert');
-  assert.equal(getBiomeAt(92 * TILE_SIZE, 32 * TILE_SIZE), 'ruins');
+test('biome lookup covers all 9 regions across the 264x216 expanded world', () => {
+  assert.equal(MAP_COLS, 264);
+  assert.equal(MAP_ROWS, 216);
+  assert.equal(REGION_LIST.length, 9);
+  assert.equal(getBiomeAt(44 * TILE_SIZE, 36 * TILE_SIZE), 'frostfall');
+  assert.equal(getBiomeAt(132 * TILE_SIZE, 36 * TILE_SIZE), 'thunder_coast');
+  assert.equal(getBiomeAt(220 * TILE_SIZE, 36 * TILE_SIZE), 'skyforge');
+  assert.equal(getBiomeAt(44 * TILE_SIZE, 108 * TILE_SIZE), 'village');
+  assert.equal(getBiomeAt(132 * TILE_SIZE, 108 * TILE_SIZE), 'forest');
+  assert.equal(getBiomeAt(220 * TILE_SIZE, 108 * TILE_SIZE), 'rift_heart');
+  assert.equal(getBiomeAt(44 * TILE_SIZE, 180 * TILE_SIZE), 'moonfen');
+  assert.equal(getBiomeAt(132 * TILE_SIZE, 180 * TILE_SIZE), 'desert');
+  assert.equal(getBiomeAt(220 * TILE_SIZE, 180 * TILE_SIZE), 'ruins');
 });
 
-test('quest chain wraps safely and default save starts cleanly', () => {
+test('expanded roster has 34 enemy archetypes and 26 campaign quests', () => {
+  assert.equal(Object.keys(ENEMY_CONFIGS).length, 34);
+  assert.equal(CAMPAIGN_QUESTS.length, 26);
+  assert.equal(QUEST_CHAIN.length, 26);
+});
+
+test('skill tree bonuses and Dawnheart blessing boost hero stats', () => {
+  const bonuses = computeSkillTreeBonuses('warrior', { w_might: 2, w_bulwark: 1, w_blood: 3 });
+  assert.ok(bonuses.atkPct > 0);
+  assert.ok(bonuses.hpPct > 0);
+  assert.equal(bonuses.lifestealPct, 0.09);
+
+  const plain = computeHeroStats('warrior', 10, { weaponTier: 2, armorTier: 2, ringTier: 2 }, 0, 'classic');
+  const blessed = computeHeroStats(
+    'warrior',
+    10,
+    { weaponTier: 2, armorTier: 2, ringTier: 2 },
+    0,
+    'classic',
+    undefined,
+    { w_might: 2, w_bulwark: 1, w_blood: 3 },
+    true,
+  );
+  assert.ok(blessed.atk > plain.atk);
+  assert.ok(blessed.maxHp > plain.maxHp);
+  assert.ok(blessed.lifestealPct > plain.lifestealPct);
+});
+
+test('quest chain wraps safely and default v2 save initializes cleanly', () => {
   assert.equal(getCurrentQuest(0).id, QUEST_CHAIN[0].id);
   assert.equal(getCurrentQuest(QUEST_CHAIN.length).id, QUEST_CHAIN[0].id);
   const save = createDefaultSave('mage');
+  assert.equal(save.saveVersion, 2);
   assert.equal(save.heroClass, 'mage');
   assert.equal(save.level, 1);
   assert.ok(save.hpPotions >= 3);
+  assert.ok(Array.isArray(save.unlockedRegions) && save.unlockedRegions.includes('village'));
 });

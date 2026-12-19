@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Backpack, Flame, Music, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { Backpack, Flame, Map, Moon, Music, Pause, Play, RotateCcw, Sun, Volume2, VolumeX } from 'lucide-react';
 import { ActionArc } from './components/ActionArc';
+import { DialogueModal } from './components/DialogueModal';
 import { ClassIcon, CoinIcon, ElementalTitleLockup, OreIcon } from './components/Icons';
 import { MenuDrawer } from './components/MenuDrawer';
 import { OfflineStatusBadge, PWAInstallButton } from './components/PWAControls';
 import { VirtualJoystick } from './components/VirtualJoystick';
+import { WorldMapModal } from './components/WorldMapModal';
 import { ElementalEngine } from './game/engine';
 import { CLASS_DEFS } from './game/rules';
 import type { DrawerTab, HeroClass, HudSnapshot } from './game/types';
@@ -15,6 +17,7 @@ export default function App() {
   const engineRef = useRef<ElementalEngine | null>(null);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('none');
+  const [mapOpen, setMapOpen] = useState(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -71,9 +74,9 @@ export default function App() {
               <PWAInstallButton />
             </div>
 
-            <div className="flex-1 flex flex-col items-center justify-start pt-2 sm:pt-4 gap-2 sm:gap-3">
-              <div className="flex flex-col items-center gap-2 sm:gap-3 pointer-events-auto">
-                <ElementalTitleLockup className="w-[235px] sm:w-[345px] h-auto drop-shadow-[0_4px_12px_rgba(0,0,0,0.85)]" />
+            <div className="flex-1 flex flex-col items-center justify-start pt-1 sm:pt-2 gap-1.5 sm:gap-2">
+              <div className="flex flex-col items-center gap-1.5 sm:gap-2 pointer-events-auto">
+                <ElementalTitleLockup className="w-[215px] sm:w-[295px] h-auto drop-shadow-[0_4px_12px_rgba(0,0,0,0.85)]" />
 
                 {/* Interactive Class Selector */}
                 <div className="flex items-center gap-2">
@@ -176,6 +179,11 @@ export default function App() {
                 {hud.rebirths > 0 && (
                   <span className="text-[#f5c15d]">R{hud.rebirths}</span>
                 )}
+                {hud.comboCount >= 2 && (
+                  <span className="px-1 rounded bg-[#7c2d12]/90 border border-[#fb923c] text-[#fed7aa] text-[8.5px]">
+                    {hud.comboCount}x
+                  </span>
+                )}
               </div>
 
               {/* Compact Clickable Quest / Dungeon Tracker */}
@@ -193,38 +201,59 @@ export default function App() {
                     : 'border-[#7f6443]/85 hover:border-[#f5c15d]'
                 }`}
               >
-                <div className={`text-[9px] font-pixel leading-tight whitespace-nowrap ${hud.inDungeon ? 'text-[#e879f9]' : 'text-[#f5c15d]'}`}>
-                  {hud.biomeName}
+                <div className={`flex items-center gap-1 text-[9px] font-pixel leading-tight whitespace-nowrap ${hud.inDungeon ? 'text-[#e879f9]' : 'text-[#f5c15d]'}`}>
+                  {Math.sin(hud.timeOfDay * Math.PI * 2) > 0.05 ? (
+                    <Sun className="w-2.5 h-2.5 text-[#fde047] shrink-0" />
+                  ) : (
+                    <Moon className="w-2.5 h-2.5 text-[#93c5fd] shrink-0" />
+                  )}
+                  <span>{hud.biomeName}</span>
                 </div>
                 <div className="text-[10px] font-semibold text-[#fff8e6] leading-tight tabular-nums whitespace-nowrap">
                   {hud.inDungeon
-                    ? hud.dungeonBossSpawned
-                      ? 'Defeat Floor Guardian'
-                      : `Wave Left: ${hud.dungeonWaveLeft}`
+                    ? hud.dungeonMode === 'boss_rush'
+                      ? `Boss Rush ${hud.bossRushIndex + 1}/8`
+                      : hud.dungeonMode === 'survival'
+                        ? `Survival Wave ${hud.survivalWave}`
+                        : hud.dungeonBossSpawned
+                          ? 'Defeat Floor Guardian'
+                          : `Wave Left: ${hud.dungeonWaveLeft}`
                     : `${hud.quest.targetLabel} ${hud.questProgress}/${hud.quest.required}`}
                 </div>
               </button>
             </div>
 
-            {/* TOP-CENTER: Boss HP Bar (only when near Titan) or transient banner */}
+            {/* TOP-CENTER: Boss HP Bar or World Event / transient banner */}
             <div className="absolute top-2.5 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 w-[40%] max-w-[260px]">
               {hud.bossName && (
                 <div className="w-full">
-                  <div className="flex items-center justify-between text-[9px] font-pixel text-[#f5d76e] hud-text-shadow mb-0.5">
-                    <span>{hud.bossName}</span>
-                    <span className="tabular-nums">
+                  <div className="flex items-center justify-between gap-1 text-[9px] font-pixel text-[#f5d76e] hud-text-shadow mb-0.5">
+                    <span className="truncate">
+                      {hud.bossName} <span className="text-[#e879f9]">P{hud.bossPhase}</span>
+                    </span>
+                    <span className="tabular-nums shrink-0">
                       {hud.bossHp}/{hud.bossMaxHp}
                     </span>
                   </div>
                   <div className="h-2.5 rounded-sm bg-[#1f1324]/90 border border-[#e879f9]/80 overflow-hidden">
                     <div
-                      className="h-full bg-[#c026d3]"
+                      className={`h-full ${hud.bossVulnerable ? 'bg-[#facc15]' : 'bg-[#c026d3]'}`}
                       style={{ width: `${(hud.bossHp / Math.max(1, hud.bossMaxHp)) * 100}%` }}
                     />
                   </div>
+                  {hud.bossVulnerable && (
+                    <div className="mt-0.5 text-center font-pixel text-[8px] text-[#fde047] hud-text-shadow">
+                      VULNERABLE!
+                    </div>
+                  )}
                 </div>
               )}
-              {hud.bannerText && !hud.bossName && (
+              {hud.worldEvent && hud.worldEvent.active && !hud.bossName && (
+                <div className="px-2.5 py-0.5 rounded bg-[#2a182e]/88 border border-[#c084fc] font-pixel text-[9px] text-[#f5d0fe] whitespace-nowrap tabular-nums">
+                  {hud.worldEvent.title} · {hud.worldEvent.remaining} left
+                </div>
+              )}
+              {hud.bannerText && !hud.bossName && !(hud.worldEvent && hud.worldEvent.active) && (
                 <div className="px-3 py-1 rounded bg-[#181512]/82 border border-[#b58134] font-pixel text-[10px] text-[#fde68a] whitespace-nowrap">
                   {hud.bannerText}
                 </div>
@@ -234,7 +263,7 @@ export default function App() {
 
             {/* TOP-RIGHT: Live World Minimap + Utility Icon Buttons */}
             <div className="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 flex items-start gap-1.5">
-              <div className="grid grid-cols-2 gap-1.5 pointer-events-auto">
+              <div className="grid grid-cols-3 gap-1 pointer-events-auto">
                 <button
                   type="button"
                   tabIndex={-1}
@@ -251,6 +280,18 @@ export default function App() {
                       {hud.inventory.length}
                     </span>
                   )}
+                </button>
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label="Open World Map"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setMapOpen(true);
+                  }}
+                  className="pixel-btn w-8 h-8 rounded bg-[#1c2420]/90 border border-[#65a30d] flex items-center justify-center text-[#bef264]"
+                >
+                  <Map className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
@@ -290,18 +331,27 @@ export default function App() {
                 </button>
               </div>
 
-              <div className="rounded overflow-hidden border-2 border-[#7f6443] bg-[#1b2b22] shadow-lg hidden sm:block">
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label="Expand World Map"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  setMapOpen(true);
+                }}
+                className="pointer-events-auto rounded overflow-hidden border-2 border-[#7f6443] hover:border-[#f5c15d] bg-[#1b2b22] shadow-lg hidden sm:block cursor-pointer"
+              >
                 <canvas
                   ref={minimapRef}
                   data-testid="minimap-canvas"
                   className="pixel-canvas block"
-                  style={{ width: 94, height: 65 }}
+                  style={{ width: 94, height: 76 }}
                 />
-              </div>
+              </button>
             </div>
 
-            {/* Context Village NPC / Portal quick-action prompt */}
-            {hud.nearNpc && drawerTab === 'none' && (
+            {/* Context Village NPC / Portal / Chest / Resource quick-action prompt */}
+            {hud.nearNpc && drawerTab === 'none' && !mapOpen && !hud.activeCutscene && (
               <button
                 type="button"
                 tabIndex={-1}
@@ -309,23 +359,28 @@ export default function App() {
                   e.currentTarget.blur();
                   if (hud.nearNpc === 'portal') setDrawerTab('dungeon');
                   else if (hud.nearNpc === 'blacksmith' || hud.nearNpc === 'merchant') setDrawerTab('gear');
-                  else setDrawerTab('hero');
+                  else if (hud.nearNpc === 'priest') setDrawerTab('hero');
+                  else if (hud.nearNpc === 'shrine') setDrawerTab('quest');
+                  else eng?.interactNearby();
                 }}
                 className={`pointer-events-auto pixel-btn absolute left-1/2 -translate-x-1/2 bottom-5 px-3 py-1 rounded border-2 font-pixel text-[10px] whitespace-nowrap ${
-                  hud.nearNpc === 'portal'
+                  hud.nearNpc === 'portal' || hud.nearNpc === 'hidden_portal'
                     ? 'bg-[#2c1a38]/95 border-[#e879f9] text-[#f5d0fe]'
-                    : 'bg-[#2c2318]/92 border-[#f5c15d] text-[#fff3c4]'
+                    : hud.nearNpc === 'chest'
+                      ? 'bg-[#332612]/95 border-[#facc15] text-[#fef08a]'
+                      : 'bg-[#2c2318]/92 border-[#f5c15d] text-[#fff3c4]'
                 }`}
               >
-                {hud.nearNpc === 'portal'
-                  ? 'Enter Rift Dungeon'
-                  : hud.nearNpc === 'priest'
-                    ? 'Talk: Spirit Priest'
-                    : hud.nearNpc === 'blacksmith'
-                      ? 'Forge: Blacksmith'
-                      : hud.nearNpc === 'merchant'
-                        ? 'Shop: Merchant'
-                        : 'Clay Shrine · Healing'}
+                {hud.nearPromptLabel ||
+                  (hud.nearNpc === 'portal'
+                    ? 'Enter Rift Dungeon'
+                    : hud.nearNpc === 'priest'
+                      ? 'Talk: Spirit Priest'
+                      : hud.nearNpc === 'blacksmith'
+                        ? 'Forge: Blacksmith'
+                        : hud.nearNpc === 'merchant'
+                          ? 'Shop: Merchant'
+                          : 'Clay Shrine · Healing')}
               </button>
             )}
 
@@ -341,12 +396,14 @@ export default function App() {
                 mp={hud.mp}
                 cooldowns={hud.skillCooldowns}
                 maxCooldowns={hud.skillMaxCooldowns}
+                dodgeCooldown={hud.dodgeCooldown}
                 hpPotions={hud.hpPotions}
                 mpPotions={hud.mpPotions}
                 autoHunt={hud.autoHunt}
                 onAttackDown={() => eng?.setAttackHeld(true)}
                 onAttackUp={() => eng?.setAttackHeld(false)}
                 onSkill={(slot, overrideAngle) => eng?.useSkill(slot, overrideAngle)}
+                onDodge={() => eng?.dodge()}
                 onAimPreview={(active, angle, range, color, canceled) =>
                   eng?.setAimPreview(active, angle, range, color, canceled)
                 }
@@ -365,7 +422,7 @@ export default function App() {
           </div>
         )}
 
-        {/* IN-GAME BAG / FORGE / RIFT / QUEST / HERO DRAWER */}
+        {/* IN-GAME BAG / FORGE / CRAFT / SKILLS / COMPANION / RIFT / QUEST / HERO DRAWER */}
         {hud && hud.phase === 'playing' && (
           <MenuDrawer
             tab={drawerTab}
@@ -381,7 +438,30 @@ export default function App() {
             onEquipItem={(id) => eng?.equipItem(id)}
             onSalvageItem={(id) => eng?.salvageItem(id)}
             onEnterDungeon={(floor) => eng?.enterDungeon(floor)}
+            onEnterBossRush={() => eng?.enterBossRush()}
+            onEnterSurvival={() => eng?.enterSurvival()}
             onExitDungeon={() => eng?.exitDungeon()}
+            onUpgradeSkill={(nodeId) => eng?.upgradeSkillNode(nodeId)}
+            onCraftRecipe={(recipeId) => eng?.craftRecipe(recipeId)}
+            onSelectCompanion={(id) => eng?.selectCompanion(id)}
+          />
+        )}
+
+        {/* ZOOMABLE 9-REGION WORLD MAP & FAST TRAVEL */}
+        {hud && hud.phase === 'playing' && (
+          <WorldMapModal
+            open={mapOpen}
+            hud={hud}
+            onClose={() => setMapOpen(false)}
+            onFastTravel={(region) => eng?.fastTravelTo(region)}
+          />
+        )}
+
+        {/* STORY CUTSCENE / NPC DIALOGUE MODAL */}
+        {hud && hud.phase === 'playing' && (
+          <DialogueModal
+            cutscene={hud.activeCutscene}
+            onDismiss={() => eng?.dismissCutscene()}
           />
         )}
 

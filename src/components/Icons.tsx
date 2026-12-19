@@ -62,11 +62,11 @@ export function ElementalTitleLockup({ className = '' }: { className?: string })
         textAnchor="middle"
         fontFamily="'Outfit', sans-serif"
         fontWeight="700"
-        fontSize="11.5"
-        letterSpacing="4.5"
-        fill="#e7dec8"
+        fontSize="10.5"
+        letterSpacing="3.4"
+        fill="#fde68a"
       >
-        2D PIXEL RPG
+        CROWN OF THE RIFT
       </text>
     </svg>
   );

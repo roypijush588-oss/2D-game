@@ -8,12 +8,14 @@ interface ActionArcProps {
   mp: number;
   cooldowns: [number, number, number];
   maxCooldowns: [number, number, number];
+  dodgeCooldown: number;
   hpPotions: number;
   mpPotions: number;
   autoHunt: boolean;
   onAttackDown: () => void;
   onAttackUp: () => void;
   onSkill: (slot: SkillSlot, overrideAngle?: number) => void;
+  onDodge: () => void;
   onAimPreview: (active: boolean, angle: number, range: number, color: string, canceled: boolean) => void;
   onPotion: (kind: 'hp' | 'mp') => void;
   onToggleAuto: () => void;
@@ -24,12 +26,14 @@ export function ActionArc({
   mp,
   cooldowns,
   maxCooldowns,
+  dodgeCooldown,
   hpPotions,
   mpPotions,
   autoHunt,
   onAttackDown,
   onAttackUp,
   onSkill,
+  onDodge,
   onAimPreview,
   onPotion,
   onToggleAuto,
@@ -47,7 +51,7 @@ export function ActionArc({
 
   const skillPositions = [
     { right: '92px', bottom: '10px' },
-    { right: '72px', bottom: '72px' },
+    { right: '78px', bottom: '78px' },
     { right: '10px', bottom: '92px' },
   ];
 
@@ -103,8 +107,10 @@ export function ActionArc({
     onAimPreview(false, 0, 60, '#f5c15d', false);
   };
 
+  const dodgePct = Math.min(1, Math.max(0, dodgeCooldown / 2.1));
+
   return (
-    <div className="pointer-events-none relative" style={{ width: '204px', height: '164px' }}>
+    <div className="pointer-events-none relative" style={{ width: '216px', height: '168px' }}>
       {/* Auto-Hunt toggle button */}
       <button
         type="button"
@@ -115,7 +121,7 @@ export function ActionArc({
           e.currentTarget.blur();
           onToggleAuto();
         }}
-        className={`pointer-events-auto pixel-btn absolute right-[74px] bottom-[128px] px-2.5 h-7 rounded-md font-pixel text-[10px] tracking-wider flex items-center gap-1 border-2 whitespace-nowrap ${
+        className={`pointer-events-auto pixel-btn absolute right-[82px] bottom-[142px] px-2.5 h-7 rounded-md font-pixel text-[10px] tracking-wider flex items-center gap-1 border-2 whitespace-nowrap ${
           autoHunt
             ? 'bg-[#d99126] border-[#fff3c4] text-[#181216]'
             : 'bg-[#1c1a17]/88 border-[#7f6443] text-[#e7dec8]'
@@ -124,8 +130,33 @@ export function ActionArc({
         <span>{autoHunt ? 'AUTO ON' : 'AUTO'}</span>
       </button>
 
+      {/* Dodge Roll button (clear gap from skills & potions) */}
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="Dodge Roll (Shift)"
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          onDodge();
+        }}
+        onClick={(e) => e.currentTarget.blur()}
+        className="pointer-events-auto pixel-btn absolute right-[142px] bottom-[92px] w-10 h-10 rounded-full bg-[#1a222b]/90 border-2 border-[#7dd3fc] flex items-center justify-center overflow-hidden font-pixel text-[8px] font-bold text-[#e0f2fe] touch-none select-none"
+      >
+        <span>ROLL</span>
+        {dodgeCooldown > 0 && (
+          <div
+            className="absolute inset-0 flex items-center justify-center font-pixel text-[10px] text-white tabular-nums"
+            style={{
+              background: `conic-gradient(rgba(10,14,22,0.82) ${dodgePct * 360}deg, rgba(10,14,22,0.18) 0deg)`,
+            }}
+          >
+            {dodgeCooldown.toFixed(1)}
+          </div>
+        )}
+      </button>
+
       {/* Quick HP / MP Potions */}
-      <div className="pointer-events-auto absolute bottom-[12px] right-[150px] flex flex-col gap-1.5">
+      <div className="pointer-events-auto absolute bottom-[10px] right-[158px] flex flex-col gap-1.5">
         <button
           type="button"
           tabIndex={-1}
@@ -135,9 +166,9 @@ export function ActionArc({
             e.currentTarget.blur();
             onPotion('hp');
           }}
-          className="pixel-btn relative w-9 h-9 rounded-full bg-[#1f1918]/88 border-2 border-[#a84a42] flex items-center justify-center disabled:opacity-45"
+          className="pixel-btn relative w-[34px] h-[34px] rounded-full bg-[#1f1918]/88 border-2 border-[#a84a42] flex items-center justify-center disabled:opacity-45"
         >
-          <PotionIcon kind="hp" className="w-5 h-5" />
+          <PotionIcon kind="hp" className="w-4 h-4" />
           <span className="absolute -bottom-1 -right-1 px-1 rounded bg-[#181216] text-[9px] font-pixel text-[#fff3c4] tabular-nums leading-tight">
             {hpPotions}
           </span>
@@ -151,9 +182,9 @@ export function ActionArc({
             e.currentTarget.blur();
             onPotion('mp');
           }}
-          className="pixel-btn relative w-9 h-9 rounded-full bg-[#181c22]/88 border-2 border-[#3b7ab5] flex items-center justify-center disabled:opacity-45"
+          className="pixel-btn relative w-[34px] h-[34px] rounded-full bg-[#181c22]/88 border-2 border-[#3b7ab5] flex items-center justify-center disabled:opacity-45"
         >
-          <PotionIcon kind="mp" className="w-5 h-5" />
+          <PotionIcon kind="mp" className="w-4 h-4" />
           <span className="absolute -bottom-1 -right-1 px-1 rounded bg-[#181216] text-[9px] font-pixel text-[#bae6fd] tabular-nums leading-tight">
             {mpPotions}
           </span>

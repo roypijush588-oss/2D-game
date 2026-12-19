@@ -1,6 +1,16 @@
-import { Crown, Flame, Shield, Sparkles, Sword, Trash2, X } from 'lucide-react';
+import { Crown, Flame, FlaskConical, PawPrint, Shield, Sparkles, Sword, Trash2, X, Zap } from 'lucide-react';
+import {
+  BOSS_RELICS,
+  COMPANIONS,
+  CRAFTING_RECIPES,
+  RESOURCE_COLORS,
+  RESOURCE_LABELS,
+  SIDE_QUESTS,
+  SKILL_TREES,
+} from '../game/content';
 import {
   CLASS_DEFS,
+  ENEMY_CONFIGS,
   getDungeonFloorConfig,
   getGearPower,
   getSalvageValue,
@@ -12,7 +22,17 @@ import {
   RARITY_LABELS,
   REBIRTH_MIN_LEVEL,
 } from '../game/rules';
-import type { DrawerTab, GearItem, GearSlot, GearState, HeroClass, HudSnapshot, OutfitId } from '../game/types';
+import type {
+  CompanionId,
+  DrawerTab,
+  GearItem,
+  GearSlot,
+  GearState,
+  HeroClass,
+  HudSnapshot,
+  OutfitId,
+  ResourceKind,
+} from '../game/types';
 import { ClassIcon, CoinIcon, OreIcon, PotionIcon } from './Icons';
 
 interface MenuDrawerProps {
@@ -29,7 +49,12 @@ interface MenuDrawerProps {
   onEquipItem: (itemId: string) => void;
   onSalvageItem: (itemId: string) => void;
   onEnterDungeon: (floor: number) => void;
+  onEnterBossRush: () => void;
+  onEnterSurvival: () => void;
   onExitDungeon: () => void;
+  onUpgradeSkill: (nodeId: string) => void;
+  onCraftRecipe: (recipeId: string) => void;
+  onSelectCompanion: (id: CompanionId) => void;
 }
 
 function formatItemStats(it: GearItem): string {
@@ -56,7 +81,12 @@ export function MenuDrawer({
   onEquipItem,
   onSalvageItem,
   onEnterDungeon,
+  onEnterBossRush,
+  onEnterSurvival,
   onExitDungeon,
+  onUpgradeSkill,
+  onCraftRecipe,
+  onSelectCompanion,
 }: MenuDrawerProps) {
   if (tab === 'none') return null;
 
@@ -78,21 +108,26 @@ export function MenuDrawer({
     hud.highestDungeonFloor,
   ].filter((v, i, arr) => arr.indexOf(v) === i);
 
+  const classSkills = SKILL_TREES.filter((n) => n.heroClass === hud.heroClass);
+
   return (
-    <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center p-2.5 sm:p-4 bg-black/50">
+    <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center p-2 sm:p-4 bg-black/50">
       <div
         role="dialog"
         aria-label="Character Menu"
-        className="pixel-panel w-full max-w-[540px] max-h-[90%] flex flex-col rounded-lg overflow-hidden text-[#f4efe2]"
+        className="pixel-panel w-full max-w-[580px] max-h-[92%] flex flex-col rounded-lg overflow-hidden text-[#f4efe2]"
       >
         {/* Header tabs */}
-        <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[#6e5639] bg-[#1a1612]">
+        <div className="flex items-center justify-between gap-2 px-2.5 py-2 border-b border-[#6e5639] bg-[#1a1612]">
           <div className="flex items-center gap-1 overflow-x-auto">
             {(
               [
                 { id: 'bag', label: `Bag (${hud.inventory.length})` },
                 { id: 'gear', label: 'Forge' },
-                { id: 'dungeon', label: 'Rift Dungeon' },
+                { id: 'craft', label: 'Craft' },
+                { id: 'skills', label: hud.skillPoints > 0 ? `Skills (${hud.skillPoints})` : 'Skills' },
+                { id: 'companion', label: 'Pets' },
+                { id: 'dungeon', label: 'Rift' },
                 { id: 'quest', label: 'Quests' },
                 { id: 'hero', label: 'Hero' },
               ] as const
@@ -101,7 +136,7 @@ export function MenuDrawer({
                 key={item.id}
                 type="button"
                 onClick={() => onTabChange(item.id)}
-                className={`px-2.5 py-1 rounded text-xs font-semibold transition-colors whitespace-nowrap ${
+                className={`px-2 py-1 rounded text-[11px] font-semibold transition-colors whitespace-nowrap ${
                   tab === item.id
                     ? 'bg-[#d99126] text-[#181216]'
                     : 'text-[#d6cbb3] hover:text-white hover:bg-white/10'
@@ -111,7 +146,7 @@ export function MenuDrawer({
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <div className="hidden sm:flex items-center gap-2 text-xs font-pixel tabular-nums">
               <span className="flex items-center gap-1 text-[#facc15]">
                 <CoinIcon /> {hud.gold}
@@ -227,6 +262,268 @@ export function MenuDrawer({
                   })}
                 </div>
               )}
+
+              <div className="pt-1 border-t border-[#4a3b2a]">
+                <div className="flex items-center justify-between text-xs text-[#cbbda0] mb-1.5">
+                  <span className="flex items-center gap-1">
+                    <Crown className="w-3.5 h-3.5 text-[#f5c15d]" />
+                    Boss Relics ({hud.bossRelics.length}/{Object.keys(BOSS_RELICS).length})
+                  </span>
+                  {hud.dawnheartCrafted && (
+                    <span className="text-[10px] font-pixel text-[#4ade80]">Dawnheart Blessed</span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {Object.values(BOSS_RELICS).map((relic) => {
+                    const owned = hud.bossRelics.includes(relic.id);
+                    return (
+                      <div
+                        key={relic.id}
+                        className={`p-1.5 rounded border text-[10px] ${
+                          owned
+                            ? 'bg-[#2a2117] border-[#f5c15d] text-[#fff8e6]'
+                            : 'bg-[#1b1612] border-[#3d3124] text-[#7c7060]'
+                        }`}
+                      >
+                        <div className="font-bold truncate">{owned ? relic.name : '???'}</div>
+                        <div className="text-[9px] truncate">
+                          {owned ? relic.effectText : `Defeat ${ENEMY_CONFIGS[relic.bossKind]?.name ?? relic.bossKind}`}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === 'craft' && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between text-xs text-[#cbbda0]">
+                <span className="flex items-center gap-1.5">
+                  <FlaskConical className="w-3.5 h-3.5 text-[#4ade80]" />
+                  Alchemy &amp; Relic Crafting
+                </span>
+                <span className="font-pixel text-[10px] tabular-nums text-[#facc15]">
+                  {hud.gold}G · {hud.ore} Ore
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {(Object.keys(RESOURCE_LABELS) as ResourceKind[]).map((rk) => (
+                  <div
+                    key={rk}
+                    className="px-2 py-1 rounded bg-[#201a15] border border-[#4a3b2a] flex items-center gap-1.5 text-[10px] tabular-nums"
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: RESOURCE_COLORS[rk] }}
+                    />
+                    <span className="text-[#d6cbb3]">{RESOURCE_LABELS[rk]}</span>
+                    <span className="font-pixel text-white">{hud.resources[rk] ?? 0}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="space-y-1.5">
+                {CRAFTING_RECIPES.map((r) => {
+                  const isDawn = Boolean(r.isDawnheartElixir);
+                  const alreadyCrafted = isDawn && hud.dawnheartCrafted;
+                  const canAffordGold = hud.gold >= r.costGold;
+                  const canAffordOre = hud.ore >= r.costOre;
+                  const resourceEntries = Object.entries(r.costResources) as Array<[ResourceKind, number]>;
+                  const canAffordRes = resourceEntries.every(([rk, qty]) => (hud.resources[rk] ?? 0) >= qty);
+                  const canCraft = !alreadyCrafted && canAffordGold && canAffordOre && canAffordRes;
+
+                  return (
+                    <div
+                      key={r.id}
+                      className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded border ${
+                        isDawn
+                          ? 'bg-[#2a2216] border-[#f5c15d]'
+                          : 'bg-[#231d17] border-[#5a4631]'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className={`text-xs font-bold truncate ${isDawn ? 'text-[#fde68a]' : 'text-[#fff8e6]'}`}>
+                            {r.name}
+                          </span>
+                          {r.resultRarity && (
+                            <span
+                              className="text-[9px] font-pixel capitalize"
+                              style={{ color: RARITY_COLORS[r.resultRarity] }}
+                            >
+                              {RARITY_LABELS[r.resultRarity]}
+                            </span>
+                          )}
+                          {alreadyCrafted && (
+                            <span className="text-[9px] font-pixel text-[#4ade80]">AWAKENED</span>
+                          )}
+                        </div>
+                        <div className="text-[10px] text-[#cbbda0] leading-tight">{r.description}</div>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] mt-0.5 tabular-nums">
+                          <span className={canAffordGold ? 'text-[#facc15]' : 'text-[#f87171]'}>
+                            {r.costGold}G
+                          </span>
+                          {r.costOre > 0 && (
+                            <span className={canAffordOre ? 'text-[#7dd3fc]' : 'text-[#f87171]'}>
+                              {r.costOre} Ore
+                            </span>
+                          )}
+                          {resourceEntries.map(([rk, qty]) => {
+                            const have = hud.resources[rk] ?? 0;
+                            return (
+                              <span
+                                key={rk}
+                                className={have >= qty ? 'text-[#d6cbb3]' : 'text-[#f87171]'}
+                              >
+                                {have}/{qty} {RESOURCE_LABELS[rk].split(' ')[0]}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!canCraft}
+                        onClick={() => onCraftRecipe(r.id)}
+                        className={`pixel-btn px-2.5 py-1.5 rounded text-[11px] font-bold whitespace-nowrap disabled:opacity-40 ${
+                          isDawn
+                            ? 'bg-[#f5c15d] text-[#181216] border border-[#fff3c4]'
+                            : 'bg-[#d99126] text-[#181216]'
+                        }`}
+                      >
+                        {alreadyCrafted ? 'Done' : 'Craft'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {tab === 'skills' && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between text-xs">
+                <span className="flex items-center gap-1.5 text-[#cbbda0]">
+                  <Zap className="w-3.5 h-3.5 text-[#38bdf8]" />
+                  {CLASS_DEFS[hud.heroClass].name} Mastery Tree
+                </span>
+                <span className="px-2 py-0.5 rounded bg-[#1f2630] border border-[#38bdf8] font-pixel text-[10px] text-[#7dd3fc] tabular-nums">
+                  {hud.skillPoints} SP
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                {classSkills.map((node) => {
+                  const rank = hud.skillRanks[node.id] ?? 0;
+                  const maxed = rank >= node.maxRank;
+                  const canUpgrade = !maxed && hud.skillPoints > 0;
+                  return (
+                    <div
+                      key={node.id}
+                      className="flex items-center justify-between gap-2 px-3 py-2.5 rounded bg-[#231d17] border border-[#5a4631]"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-[#fff8e6]">{node.name}</span>
+                          <span className="font-pixel text-[9px] text-[#38bdf8] tabular-nums">
+                            {rank}/{node.maxRank}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[#cbbda0] leading-tight mt-0.5">
+                          {node.description}
+                        </div>
+                        <div className="text-[10px] text-[#4ade80] font-semibold mt-0.5">
+                          {node.bonusPerRank} per rank
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!canUpgrade}
+                        onClick={() => onUpgradeSkill(node.id)}
+                        className="pixel-btn px-2.5 py-1.5 rounded bg-[#38bdf8] text-[#0c141c] font-bold text-[11px] disabled:opacity-35 whitespace-nowrap"
+                      >
+                        {maxed ? 'MAX' : '+ Upgrade'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="text-[11px] text-[#b9ab90] text-center">
+                Earn +1 Skill Point each time you level up.
+              </div>
+            </div>
+          )}
+
+          {tab === 'companion' && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between text-xs text-[#cbbda0]">
+                <span className="flex items-center gap-1.5">
+                  <PawPrint className="w-3.5 h-3.5 text-[#f5c15d]" />
+                  Elemental Companions
+                </span>
+                <span className="font-pixel text-[10px] text-[#facc15] tabular-nums">
+                  {hud.gold}G
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {COMPANIONS.map((c) => {
+                  const unlocked = hud.unlockedCompanions.includes(c.id);
+                  const active = hud.activeCompanion === c.id;
+                  const bossCleared = !c.unlockBoss || hud.defeatedBosses.includes(c.unlockBoss);
+                  const canAfford = hud.gold >= c.costGold;
+                  const bossLabel = c.unlockBoss ? ENEMY_CONFIGS[c.unlockBoss]?.name ?? c.unlockBoss : null;
+
+                  return (
+                    <div
+                      key={c.id}
+                      className={`p-2.5 rounded border-2 flex flex-col justify-between gap-2 ${
+                        active
+                          ? 'bg-[#2c2318] border-[#f5c15d]'
+                          : 'bg-[#211c17] border-[#5a4631]'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="flex items-center gap-2">
+                            <span
+                              className="w-3.5 h-3.5 rounded-full border border-black shrink-0"
+                              style={{ backgroundColor: c.color, boxShadow: `0 0 6px ${c.accent}` }}
+                            />
+                            <span className="text-xs font-bold text-[#fff8e6]">{c.name}</span>
+                          </span>
+                          {active && (
+                            <span className="text-[9px] font-pixel text-[#4ade80]">ACTIVE</span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-[#cbbda0] mt-1 leading-tight">{c.role}</div>
+                        {!unlocked && !bossCleared && bossLabel && (
+                          <div className="text-[10px] text-[#fca5a5] mt-1">
+                            Requires: Defeat {bossLabel}
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!unlocked && (!bossCleared || !canAfford)}
+                        onClick={() => onSelectCompanion(c.id)}
+                        className={`pixel-btn w-full py-1.5 rounded text-[11px] font-bold disabled:opacity-35 ${
+                          active
+                            ? 'bg-[#3d3228] text-[#fde68a] border border-[#7f6443]'
+                            : unlocked
+                              ? 'bg-[#4ade80] text-[#0b1710]'
+                              : 'bg-[#d99126] text-[#181216]'
+                        }`}
+                      >
+                        {active ? 'Dismiss' : unlocked ? 'Summon' : `Buy · ${c.costGold}G`}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -285,6 +582,46 @@ export function MenuDrawer({
                     </div>
                   );
                 })}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 border-t border-[#4a3b2a]">
+                <div className="p-2.5 rounded bg-[#2c1a28] border border-[#f472b6]/80 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-[#fbcfe8]">Boss Rush</div>
+                    <div className="text-[10px] text-[#e2d4ec] tabular-nums">
+                      All 8 bosses · Best {hud.bossRushBest}/8
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onEnterBossRush();
+                      onClose();
+                    }}
+                    className="pixel-btn px-2.5 py-1.5 rounded bg-[#ec4899] text-white font-pixel text-[10px] font-bold border border-[#fbcfe8] whitespace-nowrap"
+                  >
+                    PLAY
+                  </button>
+                </div>
+
+                <div className="p-2.5 rounded bg-[#1c262b] border border-[#38bdf8]/80 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-[#bae6fd]">Survival Waves</div>
+                    <div className="text-[10px] text-[#cbd5e1] tabular-nums">
+                      Endless waves · Best W{hud.bestSurvivalWave}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onEnterSurvival();
+                      onClose();
+                    }}
+                    className="pixel-btn px-2.5 py-1.5 rounded bg-[#0284c7] text-white font-pixel text-[10px] font-bold border border-[#bae6fd] whitespace-nowrap"
+                  >
+                    PLAY
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -364,11 +701,25 @@ export function MenuDrawer({
           {tab === 'quest' && (
             <div className="space-y-3">
               <div className="p-3 rounded bg-[#2a231c]/85 border border-[#7f6443]">
-                <div className="text-[11px] uppercase tracking-wider text-[#f5c15d] font-pixel">
-                  Active Quest
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[11px] uppercase tracking-wider text-[#f5c15d] font-pixel">
+                    Ch. {hud.questChapter} · Active Quest
+                  </div>
+                  <span className={`text-[10px] font-pixel ${hud.dawnheartCrafted ? 'text-[#4ade80]' : 'text-[#cbbda0]'}`}>
+                    {hud.storyComplete
+                      ? 'Story Complete'
+                      : hud.dawnheartCrafted
+                        ? 'Dawnheart Ready'
+                        : 'Elixir Pending'}
+                  </span>
                 </div>
                 <div className="mt-1 text-sm font-bold text-[#fff8e6]">{hud.quest.title}</div>
-                <div className="mt-1 text-xs text-[#d6cbb3] tabular-nums">
+                {hud.quest.description && (
+                  <div className="mt-0.5 text-[11px] text-[#d6cbb3] leading-snug">
+                    {hud.quest.description}
+                  </div>
+                )}
+                <div className="mt-1 text-xs text-[#fde68a] tabular-nums">
                   {hud.quest.targetLabel}: {hud.questProgress} / {hud.quest.required}
                 </div>
                 <div className="mt-2 h-2 rounded bg-[#14100d] overflow-hidden border border-[#5a4631]">
@@ -391,6 +742,7 @@ export function MenuDrawer({
                   </button>
                 </div>
               </div>
+
               <div className="grid grid-cols-3 gap-2 text-center text-xs tabular-nums">
                 <div className="p-2 rounded bg-[#231d17] border border-[#5a4631]">
                   <div className="text-[10px] text-[#b9ab90]">Kills</div>
@@ -403,6 +755,23 @@ export function MenuDrawer({
                 <div className="p-2 rounded bg-[#231d17] border border-[#5a4631]">
                   <div className="text-[10px] text-[#b9ab90]">Best Rift</div>
                   <div className="font-pixel text-sm text-[#c084fc]">F{hud.highestDungeonFloor}</div>
+                </div>
+              </div>
+
+              <div className="pt-1 border-t border-[#4a3b2a]">
+                <div className="text-xs text-[#cbbda0] mb-1.5">Side Bounties</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {SIDE_QUESTS.map((sq) => (
+                    <div
+                      key={sq.id}
+                      className="p-2 rounded bg-[#201a15] border border-[#4a3b2a] text-[11px]"
+                    >
+                      <div className="font-semibold text-[#fff8e6] truncate">{sq.title}</div>
+                      <div className="text-[10px] text-[#b9ab90] tabular-nums">
+                        {sq.targetLabel}: {sq.required} · {sq.rewardGold}G · {sq.rewardOre} Ore
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
