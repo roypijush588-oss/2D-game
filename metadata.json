@@ -1,0 +1,6 @@
+{
+  "name": "Elemental: 2D Pixel RPG",
+  "description": "A 16:9 landscape mobile-first 2D pixel art action RPG featuring Warrior, Mage, and Rogue classes, open biomes, quests, gear upgrades, and reincarnation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
